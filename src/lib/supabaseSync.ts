@@ -1,6 +1,61 @@
 import { supabase, isSupabaseConfigured } from '../context/supabase';
 import { enqueueOfflineAction } from './offlineSync';
 
+const DEMO_EXACT_IDS = new Set([
+  'demo-comercio-kfs',
+  'rider-demo-1',
+  'promo-demo-1',
+  'vendedor-demo-1',
+  'vendedor-demo-2',
+]);
+
+const DEMO_ID_PREFIXES = [
+  'cust-demo-',
+  'prod_demo_',
+  'tx-demo-',
+  'ord-demo-',
+  'z-demo-',
+  'vale-demo-',
+  'audit-demo-',
+  'coup-demo-',
+  'exp-demo-',
+  'vendedor-demo-',
+  'rider-demo-',
+  'promo-demo-',
+];
+
+export const isDemoRecord = (item: any): boolean => {
+  if (!item || typeof item !== 'object') return false;
+  if (item.isDemoUser === true) return true;
+  const id = typeof item.id === 'string' ? item.id : '';
+  const clientId = typeof item.clientId === 'string' ? item.clientId : '';
+  const sellerId = typeof item.seller_id === 'string' ? item.seller_id : '';
+  if (clientId === 'demo-comercio-kfs' || sellerId === 'demo-comercio-kfs') return true;
+  if (id && (DEMO_EXACT_IDS.has(id) || DEMO_ID_PREFIXES.some((p) => id.startsWith(p)))) return true;
+  return false;
+};
+
+export const stripDemoFromDatabase = (db: any) => {
+  if (!db || typeof db !== 'object') return db;
+  const keepReal = (arr: any) => (Array.isArray(arr) ? arr.filter((item) => !isDemoRecord(item)) : []);
+  return {
+    ...db,
+    clients: keepReal(db.clients),
+    customers: keepReal(db.customers),
+    products: keepReal(db.products),
+    promotoras: keepReal(db.promotoras),
+    riders: keepReal(db.riders),
+    vendedores: keepReal(db.vendedores),
+    transactions: keepReal(db.transactions),
+    orders: keepReal(db.orders),
+    expenses: keepReal(db.expenses),
+    vales: keepReal(db.vales),
+    zReports: keepReal(db.zReports),
+    blindAudits: keepReal(db.blindAudits),
+    coupons: keepReal(db.coupons),
+  };
+};
+
 export const pushToCloudSyncHub = async (action: string, payload?: any, db_state?: any) => {
   if (typeof window === 'undefined') return;
   try {
@@ -40,8 +95,9 @@ const stripPublicClientSecrets = (c: any) => {
 };
 
 // Enterprise Multi-Layer Relational Sync Engine
-export const syncToRelational = async (db: any) => {
+export const syncToRelational = async (rawDb: any) => {
   if (!supabase || !isSupabaseConfigured) return;
+  const db = stripDemoFromDatabase(rawDb);
   try {
     // 1. Sync Clients (Both tables for universal compatibility)
     if (db.clients && db.clients.length > 0) {
@@ -203,6 +259,7 @@ export const syncToRelational = async (db: any) => {
 };
 
 export const syncSingleTransaction = async (t: any) => {
+  if (isDemoRecord(t)) return;
   pushToCloudSyncHub("TRANSACTION", t);
   if (!supabase || !isSupabaseConfigured) {
     enqueueOfflineAction("TRANSACTION", t).catch(() => {});
@@ -250,7 +307,7 @@ export const appendUserToStoreState = async (
   type: 'clients' | 'customers' | 'promotoras' | 'riders' | 'vendedores',
   item: any
 ) => {
-  if (!supabase || !isSupabaseConfigured || !item) return;
+  if (!supabase || !isSupabaseConfigured || !item || isDemoRecord(item)) return;
   const syncId = "kfs-general-db-prod";
   try {
     const { data, error } = await supabase
@@ -298,6 +355,7 @@ export const appendUserToStoreState = async (
 };
 
 export const syncSingleClient = async (c: any) => {
+  if (isDemoRecord(c)) return;
   pushToCloudSyncHub("CLIENT", c);
   if (!supabase || !isSupabaseConfigured) return;
   try {
@@ -343,6 +401,7 @@ export const syncSingleClient = async (c: any) => {
 };
 
 export const syncSingleCustomer = async (c: any) => {
+  if (isDemoRecord(c)) return;
   pushToCloudSyncHub("CUSTOMER", c);
   if (!supabase || !isSupabaseConfigured) return;
   try {
@@ -380,6 +439,7 @@ export const syncSingleCustomer = async (c: any) => {
 };
 
 export const syncSingleProduct = async (p: any) => {
+  if (isDemoRecord(p)) return;
   pushToCloudSyncHub("PRODUCT", p);
   if (!supabase || !isSupabaseConfigured) return;
   try {
@@ -419,6 +479,7 @@ export const syncSingleProduct = async (p: any) => {
 };
 
 export const syncSinglePromotora = async (p: any) => {
+  if (isDemoRecord(p)) return;
   pushToCloudSyncHub("PROMOTORA", p);
   if (!supabase || !isSupabaseConfigured) return;
   try {
@@ -455,6 +516,7 @@ export const syncSinglePromotora = async (p: any) => {
 };
 
 export const syncSingleRider = async (r: any) => {
+  if (isDemoRecord(r)) return;
   pushToCloudSyncHub("RIDER", r);
   if (!supabase || !isSupabaseConfigured) return;
   try {
@@ -493,14 +555,17 @@ export const syncSingleRider = async (r: any) => {
 };
 
 export const syncSingleExpense = async (e: any) => {
+  if (isDemoRecord(e)) return;
   pushToCloudSyncHub("EXPENSE", e);
 };
 
 export const syncSingleVale = async (v: any) => {
+  if (isDemoRecord(v)) return;
   pushToCloudSyncHub("VALE", v);
 };
 
 export const syncSingleZReport = async (z: any) => {
+  if (isDemoRecord(z)) return;
   pushToCloudSyncHub("Z_REPORT", z);
   if (!supabase || !isSupabaseConfigured || !z) return;
   try {
@@ -522,15 +587,25 @@ export const syncSingleZReport = async (z: any) => {
 
 export const forceDirectCloudSync = async (database: any) => {
   if (!database) return;
+  const sanitized = stripDemoFromDatabase(database);
   const fullSnapshot = {
-    ...database,
-    transactions: database.transactions || [],
-    auditLogs: database.auditLogs || [],
-    zReports: database.zReports || [],
-    ghostLogs: database.ghostLogs || [],
-    orders: database.orders || [],
-    expenses: database.expenses || []
+    ...sanitized,
+    transactions: sanitized.transactions || [],
+    auditLogs: sanitized.auditLogs || [],
+    zReports: sanitized.zReports || [],
+    ghostLogs: sanitized.ghostLogs || [],
+    orders: sanitized.orders || [],
+    expenses: sanitized.expenses || []
   };
+
+  const hasAnyRealRecords =
+    (fullSnapshot.clients?.length || 0) > 0 ||
+    (fullSnapshot.transactions?.length || 0) > 0 ||
+    (fullSnapshot.customers?.length || 0) > 0 ||
+    (fullSnapshot.products?.length || 0) > 0 ||
+    (fullSnapshot.riders?.length || 0) > 0 ||
+    (fullSnapshot.promotoras?.length || 0) > 0;
+  if (!hasAnyRealRecords) return;
 
   // Always push full state snapshot to the universal Cloud Sync Hub (Regla 1: 0% truncation)
   pushToCloudSyncHub("FULL_SYNC", undefined, fullSnapshot);
@@ -545,7 +620,7 @@ export const forceDirectCloudSync = async (database: any) => {
     }, { onConflict: 'id' });
 
     // Also trigger relational sync in background
-    syncToRelational(database);
+    syncToRelational(sanitized);
   } catch (err) {
     console.warn("[Supabase Sync] forceDirectCloudSync error:", err);
   }

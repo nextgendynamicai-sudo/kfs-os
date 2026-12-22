@@ -266,7 +266,7 @@ export const VENEZUELAN_BARCODES_MASTER: Record<string, MasterBarcodeProduct> = 
     "priceUSD": 1.25,
     "costUSD": 0.95,
     "stock": 30,
-    "imgUrl": "https://images.unsplash.com/photo-1574484284002-952d92456975?w=500&auto=format&fit=crop&q=60",
+    "imgUrl": "https://images.openfoodfacts.org/images/products/759/100/200/0011/front_en.37.400.jpg",
     "description": "Harina de maíz blanco precocida tradicional.",
     "isIconic": true
   },

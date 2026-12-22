@@ -5,12 +5,12 @@ import { supabase, isSupabaseConfigured } from "../context/supabase";
  * Aplica el descuento del 0.5% cada 5 días a los balances inactivos.
  * Ejecuta la actualización atómica en PostgreSQL vía RPC y sincroniza el estado local.
  */
-export const applyDemurrageToCustomers = (customers: any[] = []) => {
+export const applyDemurrageToCustomers = (customers: any[] = [], isDemoMode = false) => {
   const now = Date.now();
   let updated = false;
 
-  // Invocación al RPC transaccional en PostgreSQL
-  if (isSupabaseConfigured && typeof navigator !== "undefined" && navigator.onLine) {
+  // Invocación al RPC transaccional en PostgreSQL (nunca durante vistas Demo)
+  if (!isDemoMode && isSupabaseConfigured && typeof navigator !== "undefined" && navigator.onLine) {
     supabase.rpc("apply_kpoints_demurrage")
       .then(({ data, error }: { data: any; error: any }) => {
         if (error) {

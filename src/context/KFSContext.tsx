@@ -18,7 +18,8 @@ import {
   syncSingleVale,
   syncSingleZReport,
   forceDirectCloudSync,
-  fetchUserRelationalState
+  fetchUserRelationalState,
+  stripDemoFromDatabase
 } from "../lib/supabaseSync";
 import { applyDemurrageToCustomers } from "../lib/demurrageEngine";
 import { isS25UltraOfflineMode } from "../lib/deviceMode";
@@ -990,7 +991,11 @@ export function KFSProvider({ children }: { children: React.ReactNode }) {
             
             // Execute Double Ledger Demurrage (AOF + Expirations)
             if (parsed.customers) {
-              const demurrage = applyDemurrageToCustomers(parsed.customers);
+              const isDemoSession =
+                (typeof window !== "undefined" && new URLSearchParams(window.location.search).get("demo") === "true") ||
+                !!currentUserRef.current?.isDemoUser ||
+                isS25UltraOfflineMode();
+              const demurrage = applyDemurrageToCustomers(parsed.customers, isDemoSession);
               if (demurrage.updated) {
                 parsed.customers = demurrage.newCustomers;
                 console.log("[KFS Double Ledger] Demurrage processado offline en el arranque.");
@@ -1147,7 +1152,7 @@ export function KFSProvider({ children }: { children: React.ReactNode }) {
                           (prevDb.products?.length || 0) > (remote.products?.length || 0) ||
                           (prevDb.riders?.length || 0) > (remote.riders?.length || 0) ||
                           (prevDb.promotoras?.length || 0) > (remote.promotoras?.length || 0);
-                        if (localHasMore) {
+                        if (localHasMore && !currentUserRef.current?.isDemoUser) {
                           console.log("[Universal Cloud Hub] Cold-start remoto detectado. Auto-curando la nube con datos locales...");
                           forceDirectCloudSync(merged);
                         } else {
@@ -1205,7 +1210,7 @@ export function KFSProvider({ children }: { children: React.ReactNode }) {
                         (prevDb.products?.length || 0) > (remote.products?.length || 0) ||
                         (prevDb.riders?.length || 0) > (remote.riders?.length || 0) ||
                         (prevDb.promotoras?.length || 0) > (remote.promotoras?.length || 0);
-                      if (localHasMore) {
+                      if (localHasMore && !currentUserRef.current?.isDemoUser) {
                         forceDirectCloudSync(merged);
                       }
                       if (JSON.stringify(prevDb) !== JSON.stringify(merged)) {
@@ -1246,7 +1251,11 @@ export function KFSProvider({ children }: { children: React.ReactNode }) {
           };
 
           hydrateUniversalCloud().finally(() => {
-            if (isSupabaseConfigured && navigator.onLine) {
+            const isDemoSessionNow =
+              (typeof window !== "undefined" && new URLSearchParams(window.location.search).get("demo") === "true") ||
+              !!currentUserRef.current?.isDemoUser ||
+              isS25UltraOfflineMode();
+            if (isSupabaseConfigured && navigator.onLine && !isDemoSessionNow) {
               const syncId = "kfs-general-db-prod";
               
               const supabasePromise = supabase
@@ -1291,8 +1300,11 @@ export function KFSProvider({ children }: { children: React.ReactNode }) {
                       console.info("[Supabase Cloud] Acceso anónimo protegido por RLS en kfs_store_states. Hidratación asegurada vía Universal Cloud Hub API.");
                     } else if (error.code === 'PGRST116') {
                       setDb((prevDb: any) => {
-                        console.log("[Supabase Cloud] Fila no encontrada. Restaurando nube con estado local.");
-                        supabase.from("kfs_store_states").upsert({ id: syncId, db_state: prevDb, updated_at: new Date().toISOString() }).catch(() => {});
+                        const cleanPrev = stripDemoFromDatabase(prevDb);
+                        if (!currentUserRef.current?.isDemoUser && ((cleanPrev.clients?.length || 0) > 0 || (cleanPrev.transactions?.length || 0) > 0)) {
+                          console.log("[Supabase Cloud] Fila no encontrada. Restaurando nube con estado local.");
+                          supabase.from("kfs_store_states").upsert({ id: syncId, db_state: cleanPrev, updated_at: new Date().toISOString() }).catch(() => {});
+                        }
                         return prevDb;
                       });
                     }
@@ -1541,7 +1553,7 @@ export function KFSProvider({ children }: { children: React.ReactNode }) {
         return;
       }
       
-      if (networkState === "online") {
+      if (networkState === "online" && !currentUserRef.current?.isDemoUser) {
         forceDirectCloudSync(targetDb);
       }
     };
@@ -4101,6 +4113,11 @@ export function KFSProvider({ children }: { children: React.ReactNode }) {
         if (targetP) syncSingleProduct(targetP);
       }
     };
+
+    const isDemoSale = saleRpcPayload.client_id === DEMO_COMMERCE_ID || !!currentUser?.isDemoUser;
+    if (isDemoSale) {
+      return transactionObj;
+    }
 
     if (isSupabaseConfigured && typeof navigator !== "undefined" && navigator.onLine) {
       supabase.rpc('process_pos_sale', { p_sale_data: saleRpcPayload })
