@@ -3,6 +3,8 @@
 import React, { useState, useMemo } from "react";
 import { Search, Filter, DollarSign, Calendar, ArrowUpRight, CheckCircle2, Clock, Smartphone, Receipt } from "lucide-react";
 
+import { DEFAULT_BCV_USD_RATE } from "../../config/rates";
+
 interface TransactionItem {
   id: string;
   amountUSD: number;
@@ -26,7 +28,7 @@ interface MerchantTransactionHistoryWidgetProps {
 
 export const MerchantTransactionHistoryWidget: React.FC<MerchantTransactionHistoryWidgetProps> = ({
   transactions = [],
-  bcvRate = 36.45,
+  bcvRate = DEFAULT_BCV_USD_RATE,
   formatUSD,
   onViewReceipt,
   className = ""

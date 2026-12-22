@@ -28,7 +28,7 @@ export const KFSFinancialSplitCalculator = ({ formatUSD, formatEUR, clientFeePer
             <h3 className="text-lg font-black text-white tracking-wide uppercase">Oráculo Financiero & Splits</h3>
             <p className="text-[10px] text-violet-200 font-mono">Simulador de Ecosistema {KFS_BRAND.productAcronym} OS</p>
           </div>
-          <span className="bg-violet-650/15 border border-violet-500/30 text-white text-[9px] font-black px-2.5 py-1 rounded-full uppercase tracking-wider font-mono">Fórmula SaaS + POS</span>
+          <span className="bg-violet-500/15 border border-violet-500/30 text-white text-[10px] font-black px-2.5 py-1 rounded-full uppercase tracking-wider font-mono">Fórmula SaaS + POS</span>
         </div>
 
         {/* Interactive controls */}
@@ -86,17 +86,17 @@ export const KFSFinancialSplitCalculator = ({ formatUSD, formatEUR, clientFeePer
               <span className="text-xs font-black text-white">Comisión Total Kreatek {KFS_BRAND.productAcronym}</span>
               <span className="text-red-400 font-mono font-black text-sm">{formatUSD(kfsFeeTotalUSD)}</span>
             </div>
-            <p className="text-[9px] text-violet-200/90 leading-normal mb-2">Se distribuye en caliente de forma instantánea al registrar el cobro:</p>
+            <p className="text-[10px] text-violet-200/90 leading-normal mb-2">Se distribuye en caliente de forma instantánea al registrar el cobro:</p>
 
             <div className="grid grid-cols-1 md:grid-cols-3 gap-3">
               <div className="bg-white/5 border border-white/5 p-3 rounded-xl">
-                <span className="text-[9px] text-violet-200 font-bold block uppercase tracking-wider">Promotora (20% share)</span>
+                <span className="text-[10px] text-violet-200 font-bold block uppercase tracking-wider">Promotora (20% share)</span>
                 <span className="text-sm font-black text-yellow-400 block mt-1">{formatEUR(promoterEUR)}</span>
-                <span className="text-[8px] text-violet-300 font-mono block">Directo a Wallet (EUR)</span>
+                <span className="text-[10px] text-violet-300 font-mono block">Directo a Wallet (EUR)</span>
               </div>
 
               <div className="bg-white/5 border border-white/5 p-3 rounded-xl">
-                <span className="text-[9px] text-violet-200 font-bold block uppercase tracking-wider">Publicidad (20% neto)</span>
+                <span className="text-[10px] text-violet-200 font-bold block uppercase tracking-wider">Publicidad (20% neto)</span>
                 <span className="text-sm font-black text-indigo-400 block mt-1">{formatEUR(adBudgetEUR)}</span>
                 <span className="text-[8px] text-violet-300 font-mono block">Inyección de Campañas</span>
               </div>

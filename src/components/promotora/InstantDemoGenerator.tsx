@@ -3,6 +3,8 @@
 import React, { useState } from "react";
 import { Sparkles, Store, Send, Check, Copy, ExternalLink, RefreshCw, Smartphone, Sliders, Image as ImageIcon } from "lucide-react";
 import { useKFS } from "../../context/KFSContext";
+import { getAppBaseUrl } from "../../config/brandConfig";
+import { syncSingleClient, syncSingleProduct } from "../../lib/supabaseSync";
 import { createTenantSlug } from "../../lib/tenantManager";
 import { getCategoryPreset } from "../../lib/businessCategories";
 import { CategorySearchSelect } from "../CategorySearchSelect";
@@ -76,8 +78,15 @@ export const InstantDemoGenerator: React.FC<InstantDemoGeneratorProps> = ({
       address: "Caracas, Venezuela",
       isDemo: true,
       promotoraId: promotoraId,
-      plan: "pionero",
-      kfsFeePercentage: 0.02,
+      plan: "exclusive_full_30",
+      business_preset: "RETAIL-QUICK",
+      kfsFeePercentage: 0.05,
+      subscription: {
+        plan_type: "exclusive_full_30",
+        monthly_fee_usd: 30,
+        costUSD: 30,
+        status: "active"
+      },
       storeSettings: {
         themeColor: preset.color,
         profilePicUrl: "https://cdn-icons-png.flaticon.com/512/3063/3063822.png",
@@ -109,6 +118,11 @@ export const InstantDemoGenerator: React.FC<InstantDemoGeneratorProps> = ({
       products: [...newDemoProducts, ...(prev.products || [])]
     }));
 
+    try {
+      syncSingleClient(newDemoClient);
+      newDemoProducts.forEach((prod) => syncSingleProduct(prod));
+    } catch (_) {}
+
     setTimeout(() => {
       setIsGenerating(false);
       setGeneratedSlug(slug);
@@ -116,7 +130,7 @@ export const InstantDemoGenerator: React.FC<InstantDemoGeneratorProps> = ({
     }, 400);
   };
 
-  const demoUrl = generatedSlug ? `https://axisnitro.store/nitro/${generatedSlug}` : "";
+  const demoUrl = generatedSlug ? `${getAppBaseUrl()}/nitro/${generatedSlug}` : "";
 
   const handleCopyLink = () => {
     if (!demoUrl) return;

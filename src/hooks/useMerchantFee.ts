@@ -33,7 +33,7 @@ export function useMerchantFee() {
     // Default fee tier for merchants (check kfsTier or default to 5%)
     if (merchant.kfsTier) {
       if (merchant.kfsTier === "velocity") return 0.03;
-      if (merchant.kfsTier === "matrix") return 0.05;
+      if (merchant.kfsTier === "full" || merchant.kfsTier === "digital" || merchant.kfsTier === "standard") return 0.05;
       if (merchant.kfsTier === "monopoly") return 0.10;
     }
 
@@ -106,8 +106,8 @@ export function useMerchantFee() {
       const feeUSD = totalPriceUSD * feePercentage;
 
       // Converter fees for promoter / core
-      const rateUSD = rates.USD || 36.45;
-      const rateEUR = rates.EUR || 39.20;
+      const rateUSD = rates.USD || 745.64;
+      const rateEUR = rates.EUR || 805.29;
       const feeEUR = (feeUSD * rateUSD) / rateEUR;
 
       // Distribuir según el modelo del Oráculo

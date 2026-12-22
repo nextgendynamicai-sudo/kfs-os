@@ -64,18 +64,18 @@ export const FiscalPrinterSetupWidget = () => {
   };
 
   return (
-    <div className="bg-white p-6 md:p-8 rounded-[2rem] shadow-sm border border-gray-100 space-y-6">
-      <div className="flex justify-between items-center border-b border-gray-100 pb-4">
+    <div className="bg-white dark:bg-slate-900 p-6 md:p-8 rounded-[2rem] shadow-sm border border-slate-200/80 dark:border-white/10 space-y-6 transition-colors">
+      <div className="flex justify-between items-center border-b border-slate-100 dark:border-white/10 pb-4">
         <div className="flex items-center gap-3">
-          <div className="p-2.5 rounded-xl bg-amber-500/10 text-amber-600">
+          <div className="p-2.5 rounded-xl bg-amber-500/10 text-amber-600 dark:text-amber-400">
             <Shield size={24} />
           </div>
           <div>
-            <h3 className="font-black text-sm text-violet-900 uppercase tracking-wider">🛡️ Sincro-Shield Fiscal (SENIAT)</h3>
-            <p className="text-[10px] text-gray-500 mt-1">Conexión con impresoras fiscales de Venezuela en red local.</p>
+            <h3 className="font-black text-sm text-slate-900 dark:text-white uppercase tracking-wider">🛡️ Sincro-Shield Fiscal (SENIAT)</h3>
+            <p className="text-[11px] text-slate-500 dark:text-slate-400 mt-0.5">Conexión directa con impresoras fiscales de Venezuela en red local.</p>
           </div>
         </div>
-        <span className={`inline-flex items-center gap-1 px-2.5 py-1 rounded-full font-black text-[8px] uppercase tracking-wider border ${status === "connected" ? "bg-green-50 text-green-700 border-green-200 animate-pulse" : "bg-red-50 text-red-700 border-red-200"}`}>
+        <span className={`inline-flex items-center gap-1 px-2.5 py-1 rounded-full font-black text-[10px] uppercase tracking-wider border ${status === "connected" ? "bg-emerald-50 text-emerald-700 border-emerald-200 animate-pulse" : "bg-rose-50 text-rose-700 border-rose-200"}`}>
           {status === "connected" ? "CONECTADO" : "DESCONECTADO"}
         </span>
       </div>
@@ -83,27 +83,27 @@ export const FiscalPrinterSetupWidget = () => {
       <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
         <div className="space-y-3">
           <div className="space-y-1">
-            <label className="text-[9px] font-bold text-gray-400 uppercase tracking-widest block">Dirección IP del Proxy Local</label>
+            <label className="text-[10px] font-bold text-slate-500 dark:text-slate-400 uppercase tracking-widest block">Dirección IP del Proxy Local</label>
             <div className="flex gap-2">
               <input
                 type="text"
                 value={proxyUrl}
                 onChange={(e) => setProxyUrl(e.target.value)}
-                className="w-full bg-[#EEF2F5] shadow-[inset_2px_2px_5px_#d1d9e6,inset_-2px_-2px_5px_#ffffff] border-none rounded-xl px-4 py-2 text-xs text-gray-900 focus:outline-none font-mono placeholder:text-gray-400"
+                className="w-full bg-slate-50 dark:bg-slate-800/80 border border-slate-200 dark:border-white/10 rounded-xl px-4 py-2.5 text-xs text-slate-900 dark:text-white focus:outline-none focus:ring-2 focus:ring-violet-500/30 font-mono placeholder:text-slate-400"
               />
               <button
                 type="button"
                 onClick={testConnection}
                 disabled={testing}
-                className="bg-violet-900 text-white px-4 rounded-xl font-bold text-xs hover:bg-gray-800 disabled:opacity-50 flex-shrink-0 cursor-pointer"
+                className="bg-violet-600 hover:bg-violet-700 text-white px-4 rounded-xl font-bold text-xs disabled:opacity-50 flex-shrink-0 cursor-pointer border-none transition-colors"
               >
                 {testing ? "Probando..." : "Probar"}
               </button>
             </div>
           </div>
 
-          <div className="bg-gray-50 p-3 rounded-xl border border-gray-100 font-mono text-[9px] text-gray-500 space-y-1">
-            <p className="font-bold text-violet-900 uppercase tracking-wider text-[8px]">Telemetría Local:</p>
+          <div className="bg-slate-50 dark:bg-slate-950/60 p-3.5 rounded-xl border border-slate-200/80 dark:border-white/10 font-mono text-[10px] text-slate-600 dark:text-slate-300 space-y-1">
+            <p className="font-bold text-violet-700 dark:text-violet-300 uppercase tracking-wider text-[10px]">Telemetría Local:</p>
             {details ? (
               <>
                 <p>• Impresora: <span className="text-green-600 font-bold">{details.model}</span></p>

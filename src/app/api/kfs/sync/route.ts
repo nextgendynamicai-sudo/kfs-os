@@ -137,15 +137,12 @@ function mergeAdditiveArray(existingArr: any[] = [], incomingArr: any[] = []) {
 
 async function tryPushToSupabase(dbState: any) {
   const supabaseUrl = cleanEnv(process.env.NEXT_PUBLIC_SUPABASE_URL);
-  const supabaseKey = cleanEnv(process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY);
+  const supabaseKey = cleanEnv(process.env.SUPABASE_SERVICE_ROLE_KEY) || cleanEnv(process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY);
   if (
     !supabaseUrl ||
     !supabaseKey ||
     !supabaseUrl.startsWith('http') ||
-    supabaseUrl.includes('[SENSITIVE]') ||
-    supabaseUrl.includes('uplgtylqjkxallwtnehj') ||
-    supabaseUrl.includes('poycfdnudyrgtyegvnoa') ||
-    supabaseUrl.includes('dvrjjaehiugjdsqhuhyo')
+    supabaseUrl.includes('[SENSITIVE]')
   ) {
     return;
   }
@@ -174,11 +171,13 @@ async function tryPushToSupabase(dbState: any) {
   }
 }
 
-// GET: Sincronización ultrarrápida (delta check por timestamp)
+// GET: Sincronización ultrarrápida (delta check por timestamp y aislamiento Multi-Tenant)
 export async function GET(request: Request) {
   const db = ensureCloudDb();
   const { searchParams } = new URL(request.url);
   const since = searchParams.get('since');
+  const clientId = searchParams.get('clientId');
+  const role = searchParams.get('role');
 
   // Si el cliente ya tiene la última marca de tiempo, responder inmediatamente con payload mínimo
   if (since && since >= serverUpdatedAt) {
@@ -197,13 +196,128 @@ export async function GET(request: Request) {
     );
   }
 
-  // Devolver estado completo de la nube para hidratación
+  // Verificación criptográfica de credencial de administrador para acceso global (core / arquitecto)
+  const internalSecretHeader = request.headers.get('x-kfs-internal-secret') || '';
+  const serverInternalSecret = cleanEnv(process.env.KFS_INTERNAL_SECRET) || cleanEnv(process.env.INTERNAL_SERVICE_KEY);
+  const authHeader = request.headers.get('authorization') || '';
+  let isVerifiedAdmin = false;
+
+  if (serverInternalSecret && internalSecretHeader && internalSecretHeader === serverInternalSecret) {
+    isVerifiedAdmin = true;
+  } else if (authHeader.startsWith('Bearer ')) {
+    const token = authHeader.replace('Bearer ', '').trim();
+    const supabaseUrl = cleanEnv(process.env.NEXT_PUBLIC_SUPABASE_URL);
+    const supabaseKey = cleanEnv(process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY);
+    if (supabaseUrl && supabaseKey && token) {
+      try {
+        const authRes = await fetch(`${supabaseUrl}/auth/v1/user`, {
+          headers: { apikey: supabaseKey, Authorization: `Bearer ${token}` }
+        });
+        if (authRes.ok) {
+          const userObj = await authRes.json();
+          if (userObj?.user_metadata?.role === 'core' || userObj?.user_metadata?.role === 'arquitecto') {
+            isVerifiedAdmin = true;
+          }
+        }
+      } catch (_) {}
+    }
+  }
+
+  // Aislamiento Multi-Tenant Estricto: prohibido devolver db global sin credencial de administrador verificada
+  if ((role === 'core' || role === 'arquitecto') && isVerifiedAdmin) {
+    return NextResponse.json(
+      {
+        status: 'updated',
+        updated_at: serverUpdatedAt,
+        c: countEntities(db),
+        db_state: db
+      },
+      {
+        headers: {
+          'Cache-Control': 'no-store, no-cache, must-revalidate'
+        }
+      }
+    );
+  }
+
+  if (!clientId || clientId.trim() === '') {
+    return NextResponse.json(
+      { error: 'clientId obligatorio. Acceso global denegado sin credencial de administrador verificada.' },
+      { status: 401 }
+    );
+  }
+
+  const sanitizeClientForTenant = (c: any) => {
+    const copy = { ...c };
+    delete copy.password;
+    delete copy.tempPassword;
+    return copy;
+  };
+
+  const tenantOrders = (db.orders || []).filter((o: any) => o.clientId === clientId);
+  const tenantTransactions = (db.transactions || []).filter((t: any) => t.clientId === clientId);
+  const tenantCustomerIds = new Set<string>();
+  const tenantCustomerPhones = new Set<string>();
+  tenantOrders.forEach((o: any) => {
+    if (o.customerId) tenantCustomerIds.add(String(o.customerId));
+    if (o.customerPhone) tenantCustomerPhones.add(String(o.customerPhone).replace(/\D/g, ''));
+  });
+  tenantTransactions.forEach((t: any) => {
+    if (t.customerId) tenantCustomerIds.add(String(t.customerId));
+    if (t.customerPhone) tenantCustomerPhones.add(String(t.customerPhone).replace(/\D/g, ''));
+  });
+
+  const responseDb = {
+    clients: (db.clients || []).filter((c: any) => c.id === clientId).map(sanitizeClientForTenant),
+    products: (db.products || []).filter((p: any) => p.clientId === clientId || p.seller_id === clientId),
+    transactions: tenantTransactions,
+    orders: tenantOrders,
+    posTerminals: (db.posTerminals || []).filter((pt: any) => pt.clientId === clientId),
+    vales: (db.vales || []).filter((v: any) => v.clientId === clientId),
+    expenses: (db.expenses || []).filter((e: any) => e.clientId === clientId),
+    vendedores: (db.vendedores || []).filter((v: any) => v.clientId === clientId),
+    zReports: (db.zReports || []).filter((z: any) => z.clientId === clientId || z.client_id === clientId),
+    blindAudits: (db.blindAudits || []).filter((b: any) => b.clientId === clientId),
+    fiscalLogs: (db.fiscalLogs || []).filter((f: any) => f.clientId === clientId),
+    crm: (db.crm || []).filter((cr: any) => !cr.clientId || cr.clientId === clientId),
+    buyers: (db.buyers || []).filter((b: any) => b.clientId === clientId),
+    coupons: (db.coupons || []).filter((cp: any) => cp.scope === 'global' || cp.clientId === clientId),
+    supportTickets: (db.supportTickets || []).filter((st: any) => st.clientId === clientId || st.userId === clientId),
+    payouts: (db.payouts || []).filter((po: any) => po.userId === clientId),
+    topups: (db.topups || []).filter((tu: any) => tu.userId === clientId || tu.clientId === clientId),
+    riders: (db.riders || []).filter((r: any) => !r.assignedToBusiness || r.assignedToBusiness === clientId).map(sanitizeClientForTenant),
+    customers: (db.customers || [])
+      .filter((cu: any) => {
+        const normPhone = String(cu.phone || '').replace(/\D/g, '');
+        return (
+          cu.id === clientId ||
+          cu.referred_by_merchant_id === clientId ||
+          tenantCustomerIds.has(String(cu.id)) ||
+          (normPhone.length >= 7 && tenantCustomerPhones.has(normPhone))
+        );
+      })
+      .map((cu: any) => ({
+        id: cu.id,
+        name: cu.name,
+        phone: cu.phone,
+        k_points_balance: cu.k_points_balance || 0,
+        referred_by_merchant_id: cu.referred_by_merchant_id || null,
+      })),
+    rewardTasks: db.rewardTasks || [],
+    notifications: (db.notifications || []).filter((n: any) => !n.targetId || n.targetId === 'all' || n.targetId === clientId),
+    kreatekCore: {
+      wipeVersion: db.kreatekCore?.wipeVersion || CURRENT_WIPE_VERSION,
+      deletedKeys: db.kreatekCore?.deletedKeys || [],
+    },
+  };
+
+  // Devolver estado estrictamente filtrado para el tenant
   return NextResponse.json(
     {
       status: 'updated',
       updated_at: serverUpdatedAt,
-      c: countEntities(db),
-      db_state: db
+      c: countEntities(responseDb),
+      db_state: responseDb
     },
     {
       headers: {
@@ -214,12 +328,41 @@ export async function GET(request: Request) {
 }
 
 // POST: Recepción de eventos atómicos o estado de sincronización multidispositivo
+const ALLOWED_SYNC_ACTIONS = new Set([
+  'FULL_SYNC', 'TRANSACTION', 'PRODUCT', 'CLIENT', 'CUSTOMER',
+  'EXPENSE', 'Z_REPORT', 'VALE', 'PROMOTORA', 'RIDER', 'BATCH'
+]);
+
 export async function POST(request: Request) {
+  const internalSecret = request.headers.get('x-kfs-internal-secret') || '';
+  const serverInternalSecret = cleanEnv(process.env.KFS_INTERNAL_SECRET) || cleanEnv(process.env.INTERNAL_SERVICE_KEY);
+  const hasInternalSecret = Boolean(serverInternalSecret && internalSecret === serverInternalSecret);
+
+  // Bloquear inyecciones externas Cross-Origin cuando no viene firma interna
+  if (!hasInternalSecret) {
+    const origin = request.headers.get('origin') || '';
+    const host = request.headers.get('host') || '';
+    const secFetchSite = request.headers.get('sec-fetch-site') || '';
+    if (secFetchSite === 'cross-site' || (origin && host && !origin.includes(host))) {
+      return NextResponse.json(
+        { error: 'Cross-origin sync write rejected.' },
+        { status: 403 }
+      );
+    }
+  }
+
   const db = ensureCloudDb();
 
   try {
     const body = await request.json();
     const { action, payload, db_state } = body || {};
+
+    if (!action || !ALLOWED_SYNC_ACTIONS.has(action)) {
+      return NextResponse.json(
+        { error: 'Acción de sincronización inválida o no autorizada.' },
+        { status: 400 }
+      );
+    }
 
     if (action === 'FULL_SYNC' && db_state) {
       // Fusión aditiva completa preservando datos existentes
@@ -239,11 +382,21 @@ export async function POST(request: Request) {
       }
 
       if (db_state.kreatekCore) {
-        db.kreatekCore = {
-          ...(db.kreatekCore || {}),
-          ...db_state.kreatekCore,
-          wipeVersion: CURRENT_WIPE_VERSION
-        };
+        if (hasInternalSecret) {
+          db.kreatekCore = {
+            ...(db.kreatekCore || {}),
+            ...db_state.kreatekCore,
+            wipeVersion: CURRENT_WIPE_VERSION
+          };
+        } else {
+          const existingDeleted = Array.isArray(db.kreatekCore?.deletedKeys) ? db.kreatekCore.deletedKeys : [];
+          const incomingDeleted = Array.isArray(db_state.kreatekCore.deletedKeys) ? db_state.kreatekCore.deletedKeys : [];
+          db.kreatekCore = {
+            ...(db.kreatekCore || {}),
+            wipeVersion: CURRENT_WIPE_VERSION,
+            deletedKeys: Array.from(new Set([...existingDeleted, ...incomingDeleted]))
+          };
+        }
       }
     } else if (action === 'TRANSACTION' && payload) {
       if (!db.transactions) db.transactions = [];
@@ -251,15 +404,14 @@ export async function POST(request: Request) {
       const exists = db.transactions.some((t: any) => getItemKey(t) === key);
       if (!exists) {
         db.transactions.push(payload);
-        if (db.transactions.length > 2000) {
-          db.transactions = db.transactions.slice(-2000);
-        }
         // Si la transacción incluye items vendidos, descontar stock en la nube
         if (Array.isArray(payload.items)) {
           payload.items.forEach((it: any) => {
-            const p = (db.products || []).find((prod: any) => prod.id === it.id);
+            const targetProdId = it.productId || it.id;
+            const targetQty = Math.max(0, Number(it.quantity ?? it.qty ?? 1) || 1);
+            const p = (db.products || []).find((prod: any) => prod.id === targetProdId);
             if (p && p.stock !== undefined) {
-              p.stock = Math.max(0, p.stock - (it.qty || 1));
+              p.stock = Math.max(0, p.stock - targetQty);
             }
           });
         }
@@ -332,7 +484,7 @@ export async function POST(request: Request) {
 
     serverUpdatedAt = new Date().toISOString();
     persistDiskSnapshot(db, serverUpdatedAt);
-    tryPushToSupabase(db);
+    await tryPushToSupabase(db);
 
     return NextResponse.json({
       status: 'success',

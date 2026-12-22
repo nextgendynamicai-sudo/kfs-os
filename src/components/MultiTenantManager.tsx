@@ -55,7 +55,7 @@ export function MultiTenantManager({ isArchitect = false }: { isArchitect?: bool
 
   // Form states para edición
   const [editBio, setEditBio] = useState("");
-  const [editThemeColor, setEditThemeColor] = useState("#C5A184");
+  const [editThemeColor, setEditThemeColor] = useState("#7C3AED");
   const [editLogoUrl, setEditLogoUrl] = useState("");
   const [editCustomDomain, setEditCustomDomain] = useState("");
   const [editSubdomain, setEditSubdomain] = useState("");
@@ -66,7 +66,7 @@ export function MultiTenantManager({ isArchitect = false }: { isArchitect?: bool
   const handleOpenEdit = (tenant: Tenant, tab: "settings" | "branding") => {
     setSelectedTenant(tenant);
     setEditBio(tenant.branding.bioText || "");
-    setEditThemeColor(tenant.branding.themeColor || "#C5A184");
+    setEditThemeColor(tenant.branding.themeColor || "#7C3AED");
     setEditLogoUrl(tenant.branding.logoUrl || "");
     setEditCustomDomain(tenant.settings.customDomain || "");
     setEditSubdomain(tenant.settings.subdomain || tenant.slug);

@@ -31,6 +31,14 @@ const cleanBase64 = (obj: any): any => {
   return obj;
 };
 
+const stripPublicClientSecrets = (c: any) => {
+  if (!c || typeof c !== 'object') return c;
+  const copy = { ...c };
+  delete copy.password;
+  delete copy.tempPassword;
+  return cleanBase64(copy);
+};
+
 // Enterprise Multi-Layer Relational Sync Engine
 export const syncToRelational = async (db: any) => {
   if (!supabase || !isSupabaseConfigured) return;
@@ -44,7 +52,6 @@ export const syncToRelational = async (db: any) => {
         name: c.name || c.company || "KFS Business",
         email: c.email || `${c.id}@kfs.com`,
         phone: c.phone || "",
-        password: c.password || "000",
         address: c.address || "N/A",
         rating: c.rating || 5.0,
         reviewCount: c.reviewCount || 0,
@@ -59,7 +66,7 @@ export const syncToRelational = async (db: any) => {
         subscription: c.subscription || null,
         storeSettings: c.storeSettings || {},
         created_at: c.created_at || new Date().toISOString(),
-        raw_data: cleanBase64(c)
+        raw_data: stripPublicClientSecrets(c)
       }));
 
       await supabase.from('clients').upsert(standardClients, { onConflict: 'id' });
@@ -68,7 +75,7 @@ export const syncToRelational = async (db: any) => {
         id: c.id,
         business_name: c.company || c.name || "KFS Business",
         wallet_balance_usd: c.walletBalanceUSD || 0,
-        raw_data: cleanBase64(c),
+        raw_data: stripPublicClientSecrets(c),
         created_at: c.created_at || new Date().toISOString()
       }));
       await supabase.from('kfs_clients').upsert(kfsClients, { onConflict: 'id' });
@@ -81,7 +88,6 @@ export const syncToRelational = async (db: any) => {
         phone: c.phone || "",
         name: c.name || "Cliente KFS",
         email: c.email || `${c.id}@kfs.com`,
-        password: c.password || "000",
         walletUSD: c.walletUSD || c.walletBalanceUSD || 0,
         k_points_balance: c.kpointsBalance || c.k_points_balance || 0,
         referralCode: c.referralCode || "",
@@ -145,7 +151,6 @@ export const syncToRelational = async (db: any) => {
         name: p.name || "Promotora KFS",
         email: p.email || `${p.id}@kfs.com`,
         phone: p.phone || "",
-        password: p.password || "000",
         kycStatus: p.kycStatus || "approved",
         kycCedula: p.kycCedula || "",
         kycPhoto: typeof p.avatar === 'string' && p.avatar.startsWith('data:') ? '[BASE64]' : (p.avatar || ""),
@@ -164,7 +169,6 @@ export const syncToRelational = async (db: any) => {
         name: r.name || "Rider KFS",
         email: r.email || `${r.id}@kfs.com`,
         phone: r.phone || "",
-        password: r.password || "000",
         vehicleType: r.vehicleType || "Moto",
         status: r.status || "available",
         walletBalanceUSD: r.earningsUSD || r.walletBalanceUSD || 0,
@@ -304,7 +308,6 @@ export const syncSingleClient = async (c: any) => {
       name: c.name || c.company || "KFS Business",
       email: c.email || `${c.id}@kfs.com`,
       phone: c.phone || "",
-      password: c.password || "000",
       address: c.address || "N/A",
       rating: c.rating || 5.0,
       reviewCount: c.reviewCount || 0,
@@ -319,7 +322,7 @@ export const syncSingleClient = async (c: any) => {
       subscription: c.subscription || null,
       storeSettings: c.storeSettings || {},
       created_at: c.created_at || new Date().toISOString(),
-      raw_data: cleanBase64(c)
+      raw_data: stripPublicClientSecrets(c)
     };
     await supabase.from('clients').upsert(payload, { onConflict: 'id' });
 
@@ -328,7 +331,7 @@ export const syncSingleClient = async (c: any) => {
       id: c.id,
       business_name: c.company || c.name || "KFS Business",
       wallet_balance_usd: c.walletBalanceUSD || 0,
-      raw_data: cleanBase64(c),
+      raw_data: stripPublicClientSecrets(c),
       created_at: c.created_at || new Date().toISOString()
     }, { onConflict: 'id' });
 
@@ -348,7 +351,6 @@ export const syncSingleCustomer = async (c: any) => {
       phone: c.phone || "",
       name: c.name || "Cliente KFS",
       email: c.email || `${c.id}@kfs.com`,
-      password: c.password || "000",
       walletUSD: c.walletUSD || c.walletBalanceUSD || 0,
       k_points_balance: c.kpointsBalance || c.k_points_balance || 0,
       referralCode: c.referralCode || "",
@@ -425,7 +427,6 @@ export const syncSinglePromotora = async (p: any) => {
       name: p.name || "Promotora KFS",
       email: p.email || `${p.id}@kfs.com`,
       phone: p.phone || "",
-      password: p.password || "000",
       kycStatus: p.kycStatus || "approved",
       kycCedula: p.kycCedula || "",
       kycPhoto: typeof p.avatar === 'string' && p.avatar.startsWith('data:') ? '[BASE64]' : (p.avatar || ""),
@@ -462,7 +463,6 @@ export const syncSingleRider = async (r: any) => {
       name: r.name || "Rider KFS",
       email: r.email || `${r.id}@kfs.com`,
       phone: r.phone || "",
-      password: r.password || "000",
       vehicleType: r.vehicleType || "Moto",
       status: r.status || "available",
       walletBalanceUSD: r.earningsUSD || r.walletBalanceUSD || 0,
@@ -502,29 +502,45 @@ export const syncSingleVale = async (v: any) => {
 
 export const syncSingleZReport = async (z: any) => {
   pushToCloudSyncHub("Z_REPORT", z);
+  if (!supabase || !isSupabaseConfigured || !z) return;
+  try {
+    const payload = {
+      id: z.id,
+      vendedor_id: z.vendedorId || null,
+      client_id: z.clientId || "kfs-express",
+      total_usd: z.totalUSD || 0,
+      tx_count: z.txCount || 0,
+      breakdown: cleanBase64(z.breakdown || {}),
+      timestamp: z.timestamp || new Date().toISOString(),
+      raw_data: cleanBase64(z)
+    };
+    await supabase.from('z_reports').upsert(payload, { onConflict: 'id' });
+  } catch (err) {
+    console.warn("[Supabase Sync] syncSingleZReport persist notice:", err);
+  }
 };
 
 export const forceDirectCloudSync = async (database: any) => {
   if (!database) return;
-  const compressed = {
+  const fullSnapshot = {
     ...database,
-    transactions: database.transactions?.slice(-50) || [],
-    auditLogs: database.auditLogs?.slice(-50) || [],
-    zReports: database.zReports?.slice(-50) || [],
-    ghostLogs: database.ghostLogs?.slice(-50) || [],
-    orders: database.orders?.slice(-50) || [],
-    expenses: database.expenses?.slice(-50) || []
+    transactions: database.transactions || [],
+    auditLogs: database.auditLogs || [],
+    zReports: database.zReports || [],
+    ghostLogs: database.ghostLogs || [],
+    orders: database.orders || [],
+    expenses: database.expenses || []
   };
 
-  // Always push full state snapshot to the universal Cloud Sync Hub
-  pushToCloudSyncHub("FULL_SYNC", undefined, compressed);
+  // Always push full state snapshot to the universal Cloud Sync Hub (Regla 1: 0% truncation)
+  pushToCloudSyncHub("FULL_SYNC", undefined, fullSnapshot);
 
   if (!supabase || !isSupabaseConfigured) return;
   const syncId = "kfs-general-db-prod";
   try {
     await supabase.from('kfs_store_states').upsert({
       id: syncId,
-      db_state: compressed,
+      db_state: cleanBase64(fullSnapshot),
       updated_at: new Date().toISOString()
     }, { onConflict: 'id' });
 

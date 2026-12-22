@@ -141,14 +141,20 @@ export const ComboBuilderModal: React.FC<ComboBuilderModalProps> = ({
     onClose();
   };
 
+  const [pendingDeleteComboId, setPendingDeleteComboId] = useState<string | null>(null);
+
   const handleDeleteCombo = (comboId: string) => {
-    if (confirm("¿Eliminar este paquete promocional?")) {
-      setDb((prev: any) => ({
-        ...prev,
-        products: (prev.products || []).filter((p: any) => p.id !== comboId)
-      }));
-      showToast("Combo eliminado.", "success");
-    }
+    setPendingDeleteComboId(comboId);
+  };
+
+  const confirmDeleteCombo = () => {
+    if (!pendingDeleteComboId) return;
+    setDb((prev: any) => ({
+      ...prev,
+      products: (prev.products || []).filter((p: any) => p.id !== pendingDeleteComboId)
+    }));
+    setPendingDeleteComboId(null);
+    showToast("Combo eliminado.", "success");
   };
 
   if (!isOpen) return null;
@@ -405,6 +411,31 @@ export const ComboBuilderModal: React.FC<ComboBuilderModalProps> = ({
           </div>
         </div>
       </div>
+
+      {pendingDeleteComboId && (
+        <div className="fixed inset-0 bg-slate-950/85 backdrop-blur-md z-[100001] flex items-center justify-center p-4 animate-fade-in">
+          <div className="bg-slate-900 border border-red-500/40 rounded-3xl w-full max-w-sm p-6 text-white shadow-2xl space-y-4">
+            <h3 className="text-base font-black text-white">¿Eliminar este paquete promocional?</h3>
+            <p className="text-xs text-slate-300">El combo se quitará del catálogo y de tu vitrina online.</p>
+            <div className="flex gap-3">
+              <button
+                type="button"
+                onClick={() => setPendingDeleteComboId(null)}
+                className="flex-1 py-2.5 rounded-xl bg-slate-800 hover:bg-slate-700 text-slate-200 font-bold text-xs border border-white/10 cursor-pointer"
+              >
+                Cancelar
+              </button>
+              <button
+                type="button"
+                onClick={confirmDeleteCombo}
+                className="flex-1 py-2.5 rounded-xl bg-red-600 hover:bg-red-500 text-white font-black text-xs border-none cursor-pointer"
+              >
+                Eliminar
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
     </div>
   );
 };

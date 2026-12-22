@@ -19,6 +19,54 @@ export const CheckoutModal = ({ product, onConfirm, onCancel, formatUSD, isOnlin
   const [customerRif, setCustomerRif] = useState("");
   const [paymentScreenshot, setPaymentScreenshot] = useState("");
   const [kPointsToBurn, setKPointsToBurn] = useState(0);
+  const [isProcessingPayment, setIsProcessingPayment] = useState(false);
+  const [isScanningOCR, setIsScanningOCR] = useState(false);
+  const ocrFileInputRef = React.useRef<HTMLInputElement>(null);
+
+  const handleScanReceiptOCR = async (imageSource?: string) => {
+    const targetImg = imageSource || paymentScreenshot;
+    if (!targetImg) {
+      ocrFileInputRef.current?.click();
+      return;
+    }
+
+    setIsScanningOCR(true);
+    showToast("🔍 Analizando comprobante bancario con Visión AI...", "info");
+
+    try {
+      const res = await fetch("/api/ocr/receipt", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ image: targetImg }),
+      });
+
+      const data = await res.json();
+
+      if (data.isValidReceipt && data.reference) {
+        setPaymentReference(data.reference);
+
+        if (data.amount && data.amount > 0) {
+          const expectedAmount = (paymentMethod === "pago_movil" || paymentMethod === "cash_bs") ? totalBs : total;
+          const diff = Math.abs(data.amount - expectedAmount);
+          const tolerance = expectedAmount * 0.05;
+
+          if (diff <= tolerance) {
+            showToast(`✅ Comprobante conciliado: Ref. ${data.reference} (${data.bank || "Banco"}) por ${data.amount} ${data.currency}.`, "success");
+          } else {
+            showToast(`⚠️ Ref. ${data.reference} extraída, pero el monto leído (${data.amount} ${data.currency}) difiere del total esperado (${expectedAmount.toFixed(2)}).`, "warning");
+          }
+        } else {
+          showToast(`✅ Referencia bancaria detectada: ${data.reference}`, "success");
+        }
+      } else {
+        showToast(data.error || "No se detectó un comprobante bancario nítido. Digite la referencia manual.", "error");
+      }
+    } catch (err: any) {
+      showToast("Fallo al conectar con el motor de visión OCR.", "error");
+    } finally {
+      setIsScanningOCR(false);
+    }
+  };
   
   const [couponCode, setCouponCode] = useState("");
   const [appliedCoupon, setAppliedCoupon] = useState<any | null>(null);
@@ -166,33 +214,49 @@ export const CheckoutModal = ({ product, onConfirm, onCancel, formatUSD, isOnlin
   };
 
   const isForeign = ['zinli', 'wally_tech', 'airtm', 'ubbi_app', 'cash_usd', 'cash_eur', 'binance', 'nfc_web'].includes(paymentMethod);
-  const price = product.priceUSD;
   
-  let couponDiscountUSD = 0;
+  // Aritmética de precisión en centavos enteros (erradica IEEE 754)
+  const priceCents = Math.round((Number(product.priceUSD) || 0) * 100);
+  
+  let couponDiscountCents = 0;
   if (appliedCoupon) {
     if (appliedCoupon.discountType === "percentage") {
-      couponDiscountUSD = price * (appliedCoupon.discountValue / 100);
+      couponDiscountCents = Math.round(priceCents * (Number(appliedCoupon.discountValue) / 100));
     } else {
-      couponDiscountUSD = Math.min(price, appliedCoupon.discountValue);
+      couponDiscountCents = Math.min(priceCents, Math.round(Number(appliedCoupon.discountValue) * 100));
     }
   }
-  const priceAfterCoupon = Math.max(0, price - couponDiscountUSD);
-  const iva = applyIva ? priceAfterCoupon * 0.16 : 0;
-  const igtf = isForeign ? (priceAfterCoupon + iva) * 0.03 : 0;
+  const priceAfterCouponCents = Math.max(0, priceCents - couponDiscountCents);
+  const ivaCents = applyIva ? Math.round(priceAfterCouponCents * 0.16) : 0;
+  const igtfCents = isForeign ? Math.round((priceAfterCouponCents + ivaCents) * 0.03) : 0;
   
-  // SUDEBAN & Tokenomics Invariant: Points can only subsidize up to max 50% of order value (1000 points = $1.00 USD)
-  const orderGross = priceAfterCoupon + iva + igtf;
-  const maxOrderPointsAllowed = Math.floor((orderGross * 0.5) / 0.001);
+  // SUDEBAN & Tokenomics Invariant: Puntos subsidian hasta max 50% de la orden (1,000 pts = $1.00 USD = 100 centavos)
+  const orderGrossCents = priceAfterCouponCents + ivaCents + igtfCents;
+  const maxOrderPointsAllowed = Math.floor((orderGrossCents * 0.5) / 0.1);
   const effectiveKPointsToBurn = Math.min(kPointsToBurn, maxOrderPointsAllowed);
-  const discountUSD = effectiveKPointsToBurn * 0.001;
-  const total = Math.max(orderGross * 0.5, orderGross - discountUSD);
+  const discountCents = Math.round(effectiveKPointsToBurn * 0.1);
+  const totalCents = Math.max(Math.round(orderGrossCents * 0.5), orderGrossCents - discountCents);
   
-  const totalBs = total * (rates?.USD || 36.45);
+  const price = priceCents / 100;
+  const couponDiscountUSD = couponDiscountCents / 100;
+  const priceAfterCoupon = priceAfterCouponCents / 100;
+  const iva = ivaCents / 100;
+  const igtf = igtfCents / 100;
+  const discountUSD = discountCents / 100;
+  const total = totalCents / 100;
+  
+  const currentBcvRate = rates?.USD || 745.64;
+  const currentEurRate = rates?.EUR || Number((currentBcvRate * 1.08).toFixed(2));
+  const usdToEurRatio = currentBcvRate / currentEurRate;
+  const totalEur = Number((total * usdToEurRatio).toFixed(2));
+  const totalBsCents = Math.round(total * currentBcvRate * 100);
+  const totalBs = totalBsCents / 100;
   const resolvedStoreOwner = storeOwner || db.clients?.find((c: any) => c.id === product?.clientId);
   const foundCustomer = db.customers?.find((c: any) => c.phone === customerPhone);
   const availableKPoints = foundCustomer?.k_points_balance || 0;
 
   const handleConfirm = async () => {
+    if (isProcessingPayment) return;
     if (currentUser?.id === product?.clientId) {
       showToast("Operación inválida: No puedes comprar tus propios productos.", "error");
       return;
@@ -218,66 +282,22 @@ export const CheckoutModal = ({ product, onConfirm, onCancel, formatUSD, isOnlin
       }
     }
 
-    if (paymentMethod === "nfc_web") {
-      setIsProcessingPos(true);
-      setPosStep(3); // Esperando tarjeta NFC
-      if ('NDEFReader' in window) {
-        try {
-          const ndef = new (window as any).NDEFReader();
-          await ndef.scan();
-          ndef.onreading = (event: any) => {
-            setPosStep(4);
-            setTimeout(() => {
-              onConfirm(paymentMethod, applyIva, `NFC-${Math.floor(100000 + Math.random() * 900000)}`, customerPhone, customerName, customerRif, undefined, 0, appliedCoupon?.code || "");
-            }, 2000);
-          };
-          ndef.onerror = (err: any) => {
-            showToast("Error de lectura NFC. Acerque la tarjeta nuevamente.", "error");
-            setIsProcessingPos(false);
-          };
-        } catch (error) {
-          showToast("Error iniciando NFC: " + error, "error");
-          setIsProcessingPos(false);
-        }
-      } else {
-        showToast("El pago por contacto (NFC) no está soportado en este dispositivo o navegador (requiere Chrome en Android con HTTPS).", "error");
-        setIsProcessingPos(false);
+    if (paymentMethod === "nfc_web" || paymentMethod === "pos_integrated") {
+      if (!paymentReference || paymentReference.trim().length < 4) {
+        showToast("Ingresa el número de lote, aprobación o referencia real del voucher del Punto Bancario / NFC (mín. 4 dígitos).", "error");
+        return;
       }
+      setIsProcessingPayment(true);
+      onConfirm(paymentMethod, applyIva, paymentReference.trim(), customerPhone, customerName, customerRif, undefined, kPointsToBurn, appliedCoupon?.code || "");
       return;
     }
 
-    if (paymentMethod === "pos_integrated") {
-      setIsProcessingPos(true);
-      setPosStep(1);
-      setTimeout(() => setPosStep(2), 1200);
-      setTimeout(() => setPosStep(3), 2400);
-      setTimeout(() => {
-        setPosStep(4);
-        setTimeout(() => {
-          onConfirm(paymentMethod, applyIva, `POS-${Math.floor(100000 + Math.random() * 900000)}`, customerPhone, customerName, customerRif, undefined, 0, appliedCoupon?.code || "");
-        }, 2000);
-      }, 3600);
-      return;
-    }
+    const effectiveReference = paymentMethod === "split_currency"
+      ? `MIXTO(${splitMethod1}:${(parseFloat(splitAmount1) || 0).toFixed(2)}USD + ${splitMethod2}:Bs.${((total - (parseFloat(splitAmount1) || 0)) * currentBcvRate).toFixed(2)}) ${paymentReference || ""}`.trim()
+      : paymentReference;
 
-    // Snappy loading transition optimized for instant in-person mobile POS
-    if (!isOnline) {
-      setIsProcessingPos(true);
-      setPosStep(4);
-      setTimeout(() => {
-        onConfirm(paymentMethod, applyIva, paymentReference, customerPhone, customerName, customerRif, paymentScreenshot, kPointsToBurn, appliedCoupon?.code || "");
-      }, 350);
-      return;
-    }
-
-    setIsProcessingPos(true);
-    setPosStep(1);
-    setTimeout(() => {
-      setPosStep(4);
-      setTimeout(() => {
-        onConfirm(paymentMethod, applyIva, paymentReference, customerPhone, customerName, customerRif, paymentScreenshot, kPointsToBurn, appliedCoupon?.code || "");
-      }, 600);
-    }, 500);
+    setIsProcessingPayment(true);
+    onConfirm(paymentMethod, applyIva, effectiveReference, customerPhone, customerName, customerRif, paymentScreenshot, kPointsToBurn, appliedCoupon?.code || "");
   };
 
   if (isProcessingPos) {
@@ -357,7 +377,7 @@ export const CheckoutModal = ({ product, onConfirm, onCancel, formatUSD, isOnlin
             )}
             {posStep >= 4 && (
               <p className="text-emerald-600 font-black animate-bounce pt-1">
-                &gt; [Ledger] ¡Transacción aprobada y firmada! Código: {paymentMethod === "nfc_web" ? "NFC-" : paymentMethod === "pos_integrated" ? "POS-" : "TX-"}{Math.floor(100000 + Math.random() * 900000)}
+                &gt; [Ledger] ¡Transacción verificada! Lote: {paymentReference || "CONFIRMADO"}
               </p>
             )}
           </div>
@@ -402,7 +422,7 @@ export const CheckoutModal = ({ product, onConfirm, onCancel, formatUSD, isOnlin
           <div className="space-y-4">
             <div>
               <label className="text-xs font-bold text-gray-500 uppercase tracking-widest mb-2 block">Método de Pago</label>
-              <select value={paymentMethod} onChange={e => setPaymentMethod(e.target.value)} className="w-full bg-gray-50 dark:bg-slate-800 border border-gray-200 dark:border-white/10 rounded-xl px-4 py-3 font-bold text-gray-900 dark:text-white focus:outline-none focus:ring-2 focus:ring-[#C5A184] cursor-pointer">
+              <select value={paymentMethod} onChange={e => setPaymentMethod(e.target.value)} className="w-full bg-gray-50 dark:bg-slate-800 border border-gray-200 dark:border-white/10 rounded-xl px-4 py-3 font-bold text-gray-900 dark:text-white focus:outline-none focus:ring-2 focus:ring-violet-500 cursor-pointer">
                 <option value="cash_bs">Pago Móvil / Transferencia (Bs)</option>
                 <option value="zinli">Zinli</option>
                 <option value="wally_tech">Wally Tech</option>
@@ -430,7 +450,7 @@ export const CheckoutModal = ({ product, onConfirm, onCancel, formatUSD, isOnlin
                     💵 Calculadora de Efectivo y Vuelto
                   </span>
                   <span className="text-xs font-bold text-emerald-700 dark:text-emerald-400 font-mono">
-                    Total: ${total.toFixed(2)} USD
+                    {paymentMethod === "cash_eur" ? `Total: €${totalEur.toFixed(2)} EUR` : `Total: $${total.toFixed(2)} USD`}
                   </span>
                 </div>
 
@@ -438,10 +458,10 @@ export const CheckoutModal = ({ product, onConfirm, onCancel, formatUSD, isOnlin
                 <div className="flex flex-wrap gap-1.5">
                   <button
                     type="button"
-                    onClick={() => setReceivedCashUSD(total.toFixed(2))}
+                    onClick={() => setReceivedCashUSD((paymentMethod === "cash_eur" ? totalEur : total).toFixed(2))}
                     className="px-2.5 py-1 rounded-lg text-xs font-black bg-emerald-600 hover:bg-emerald-700 text-white transition-all cursor-pointer border-none shadow-xs"
                   >
-                    Exacto (${total.toFixed(2)})
+                    Exacto ({paymentMethod === "cash_eur" ? `€${totalEur.toFixed(2)}` : `$${total.toFixed(2)}`})
                   </button>
                   {[5, 10, 20, 50, 100].map((bill) => (
                     <button
@@ -451,12 +471,12 @@ export const CheckoutModal = ({ product, onConfirm, onCancel, formatUSD, isOnlin
                       className={`px-2.5 py-1 rounded-lg text-xs font-bold transition-all cursor-pointer border shadow-xs ${
                         parseFloat(receivedCashUSD) === bill
                           ? "bg-emerald-800 text-white border-emerald-900"
-                          : bill >= total
+                          : bill >= (paymentMethod === "cash_eur" ? totalEur : total)
                           ? "bg-white dark:bg-slate-800 text-emerald-900 dark:text-emerald-200 border-emerald-300 dark:border-emerald-700 hover:bg-emerald-100"
                           : "bg-emerald-100/50 dark:bg-emerald-950/40 text-emerald-600 dark:text-emerald-400 border-emerald-200 dark:border-emerald-900"
                       }`}
                     >
-                      ${bill}
+                      {paymentMethod === "cash_eur" ? `€${bill}` : `$${bill}`}
                     </button>
                   ))}
                 </div>
@@ -486,38 +506,50 @@ export const CheckoutModal = ({ product, onConfirm, onCancel, formatUSD, isOnlin
                 </div>
 
                 {/* Vuelto / Cambio resultante */}
-                {receivedCashUSD && parseFloat(receivedCashUSD) >= total && (
+                {receivedCashUSD && parseFloat(receivedCashUSD) >= (paymentMethod === "cash_eur" ? totalEur : total) && (
                   <div className="bg-emerald-100/90 dark:bg-emerald-900/40 border border-emerald-300 dark:border-emerald-700 p-3 rounded-xl flex items-center justify-between">
                     <div>
                       <span className="text-[10px] uppercase font-black text-emerald-800 dark:text-emerald-300 block">Vuelto a Entregar</span>
                       <span className="text-xl font-black text-emerald-950 dark:text-emerald-100 font-mono">
-                        ${(parseFloat(receivedCashUSD) - total).toFixed(2)} USD
+                        {paymentMethod === "cash_eur"
+                          ? `€${(parseFloat(receivedCashUSD) - totalEur).toFixed(2)} EUR`
+                          : `$${(parseFloat(receivedCashUSD) - total).toFixed(2)} USD`}
                       </span>
                     </div>
                     <div className="text-right">
                       <span className="text-[10px] text-emerald-700 dark:text-emerald-400 block font-medium">Equivalente BCV:</span>
                       <span className="text-sm font-black text-emerald-800 dark:text-emerald-200 font-mono">
-                        Bs. {((parseFloat(receivedCashUSD) - total) * (rates?.USD || 36.45)).toFixed(2)}
+                        Bs. {(
+                          paymentMethod === "cash_eur"
+                            ? (parseFloat(receivedCashUSD) - totalEur) * currentEurRate
+                            : (parseFloat(receivedCashUSD) - total) * currentBcvRate
+                        ).toFixed(2)}
                       </span>
                     </div>
                   </div>
                 )}
 
-                {receivedCashUSD && parseFloat(receivedCashUSD) < total && (
+                {receivedCashUSD && parseFloat(receivedCashUSD) < (paymentMethod === "cash_eur" ? totalEur : total) && (
                   <div className="bg-amber-100 dark:bg-amber-950/40 border border-amber-300 dark:border-amber-800 p-2.5 rounded-xl text-xs font-bold text-amber-900 dark:text-amber-200 flex justify-between items-center">
                     <span>Faltan:</span>
-                    <span className="font-mono font-black">${(total - parseFloat(receivedCashUSD)).toFixed(2)} USD</span>
+                    <span className="font-mono font-black">
+                      {paymentMethod === "cash_eur"
+                        ? `€${(totalEur - parseFloat(receivedCashUSD)).toFixed(2)} EUR`
+                        : `$${(total - parseFloat(receivedCashUSD)).toFixed(2)} USD`}
+                    </span>
                   </div>
                 )}
               </div>
             )}
 
-            {/* SECCIÓN PAGO MÓVIL EN MOSTRADOR: ATAJO RÁPIDO PARA PEGAR REFERENCIA */}
-            {paymentMethod === "cash_bs" && !isOnline && (
+            {/* SECCIÓN PAGO MÓVIL / PUNTO DE VENTA / NFC EN MOSTRADOR: INGRESO DE REFERENCIA O LOTE REAL */}
+            {(paymentMethod === "cash_bs" || paymentMethod === "pos_integrated" || paymentMethod === "nfc_web") && !isOnline && (
               <div className="bg-slate-50 dark:bg-slate-800/60 border border-slate-200 dark:border-white/10 rounded-2xl p-4 space-y-3 animate-fade-in">
                 <div className="flex justify-between items-center">
                   <span className="text-[10px] font-black uppercase tracking-wider text-slate-700 dark:text-slate-300">
-                    📱 Cobro Pago Móvil (Tasa Oficial BCV)
+                    {paymentMethod === "cash_bs"
+                      ? "📱 Cobro Pago Móvil (Tasa Oficial BCV)"
+                      : "💳 Lote / Referencia Real del Voucher Bancario (POS / NFC)"}
                   </span>
                   <span className="text-sm font-black text-violet-900 dark:text-violet-300 font-mono">
                     Bs. {totalBs.toFixed(2)}
@@ -527,7 +559,7 @@ export const CheckoutModal = ({ product, onConfirm, onCancel, formatUSD, isOnlin
                 <div className="flex items-center gap-2">
                   <input
                     type="text"
-                    placeholder="Referencia bancaria (4 a 12 dígitos)..."
+                    placeholder={paymentMethod === "cash_bs" ? "Referencia bancaria (4 a 12 dígitos)..." : "Nro. Lote / Aprobación del Voucher POS (mín. 4 dígitos)..."}
                     value={paymentReference}
                     onChange={(e) => setPaymentReference(e.target.value)}
                     className="flex-1 bg-white dark:bg-slate-900 border border-slate-300 dark:border-white/15 rounded-xl px-3 py-2 text-xs font-bold text-slate-900 dark:text-white focus:outline-none focus:ring-2 focus:ring-violet-400 font-mono"
@@ -545,25 +577,25 @@ export const CheckoutModal = ({ product, onConfirm, onCancel, formatUSD, isOnlin
             )}
 
             {paymentMethod === "split_currency" && (
-              <div className="bg-red-50/50 p-4 rounded-xl border border-red-100 space-y-3">
-                <label className="text-[10px] font-black text-red-900 uppercase tracking-widest block">Fraccionar Pago (El sistema exige el cálculo exacto)</label>
+              <div className="bg-red-50/50 dark:bg-red-950/30 p-4 rounded-xl border border-red-100 dark:border-red-900/40 space-y-3">
+                <label className="text-[10px] font-black text-red-900 dark:text-red-300 uppercase tracking-widest block">Fraccionar Pago (El sistema exige el cálculo exacto)</label>
                 <div className="flex flex-col sm:flex-row gap-2">
-                  <select value={splitMethod1} onChange={e => setSplitMethod1(e.target.value)} className="w-full sm:w-1/2 bg-white border border-red-200 rounded-lg px-2 py-2 text-xs font-bold text-red-900 focus:outline-none">
+                  <select value={splitMethod1} onChange={e => setSplitMethod1(e.target.value)} className="w-full sm:w-1/2 bg-white dark:bg-slate-800 border border-red-200 dark:border-red-800/50 rounded-lg px-2 py-2 text-xs font-bold text-red-900 dark:text-red-200 focus:outline-none">
                     <option value="cash_usd">Efectivo (USD)</option>
                     <option value="zinli">Zinli</option>
                     <option value="wally_tech">Wally Tech</option>
                     <option value="airtm">AirTM</option>
                     <option value="ubbi_app">Ubbi App</option>
                   </select>
-                  <input type="number" step="0.01" placeholder="Monto USD recibido" value={splitAmount1} onChange={e => setSplitAmount1(e.target.value)} className="w-full sm:w-1/2 bg-white border border-red-200 rounded-lg px-2 py-2 text-xs font-bold text-red-900 focus:outline-none focus:ring-1 focus:ring-red-500" />
+                  <input type="number" step="0.01" placeholder="Monto USD recibido" value={splitAmount1} onChange={e => setSplitAmount1(e.target.value)} className="w-full sm:w-1/2 bg-white dark:bg-slate-800 border border-red-200 dark:border-red-800/50 rounded-lg px-2 py-2 text-xs font-bold text-red-900 dark:text-white focus:outline-none focus:ring-1 focus:ring-red-500" />
                 </div>
                 <div className="flex flex-col sm:flex-row gap-2">
-                  <select value={splitMethod2} onChange={e => setSplitMethod2(e.target.value)} className="w-full sm:w-1/2 bg-white border border-red-200 rounded-lg px-2 py-2 text-xs font-bold text-red-900 focus:outline-none">
+                  <select value={splitMethod2} onChange={e => setSplitMethod2(e.target.value)} className="w-full sm:w-1/2 bg-white dark:bg-slate-800 border border-red-200 dark:border-red-800/50 rounded-lg px-2 py-2 text-xs font-bold text-red-900 dark:text-red-200 focus:outline-none">
                     <option value="cash_bs">Pago Móvil (Bs Oficial)</option>
                   </select>
-                  <div className="w-full sm:w-1/2 bg-white border border-red-200 rounded-lg px-2 py-2 text-xs font-black text-red-900 flex items-center justify-between">
+                  <div className="w-full sm:w-1/2 bg-white dark:bg-slate-800 border border-red-200 dark:border-red-800/50 rounded-lg px-2 py-2 text-xs font-black text-red-900 dark:text-red-200 flex items-center justify-between">
                     <span>Faltante Bs:</span>
-                    <span>{((total - (parseFloat(splitAmount1) || 0)) > 0 ? (total - (parseFloat(splitAmount1) || 0)) * (rates?.USD || 36.45) : 0).toFixed(2)}</span>
+                    <span>{((total - (parseFloat(splitAmount1) || 0)) > 0 ? (total - (parseFloat(splitAmount1) || 0)) * currentBcvRate : 0).toFixed(2)}</span>
                   </div>
                 </div>
               </div>
@@ -572,25 +604,25 @@ export const CheckoutModal = ({ product, onConfirm, onCancel, formatUSD, isOnlin
             {isOnline && (
               <div className="space-y-4">
                 {(['zinli', 'wally_tech', 'airtm', 'ubbi_app', 'cash_bs', 'binance'].includes(paymentMethod)) && (
-                  <div className="bg-violet-600/10 p-4 rounded-xl border border-violet-500/30">
-                    <h4 className="text-[10px] font-black uppercase text-violet-600 mb-2 tracking-widest">Datos Exactos para el Pago</h4>
+                  <div className="bg-violet-600/10 dark:bg-violet-950/40 p-4 rounded-xl border border-violet-500/30">
+                    <h4 className="text-[10px] font-black uppercase text-violet-600 dark:text-violet-300 mb-2 tracking-widest">Datos Exactos para el Pago</h4>
                     {paymentMethod === "zinli" && (
-                      <p className="text-sm font-mono text-gray-800">Email Zinli: <strong>{resolvedStoreOwner?.paymentMethods?.zinli || "No configurado (Pregunte al vendedor)"}</strong></p>
+                      <p className="text-sm font-mono text-gray-800 dark:text-slate-200">Email Zinli: <strong>{resolvedStoreOwner?.paymentMethods?.zinli || "No configurado (Pregunte al vendedor)"}</strong></p>
                     )}
                     {paymentMethod === "wally_tech" && (
-                      <p className="text-sm font-mono text-gray-800">Wally Tech: <strong>{resolvedStoreOwner?.paymentMethods?.wallyTech || "No configurado (Pregunte al vendedor)"}</strong></p>
+                      <p className="text-sm font-mono text-gray-800 dark:text-slate-200">Wally Tech: <strong>{resolvedStoreOwner?.paymentMethods?.wallyTech || "No configurado (Pregunte al vendedor)"}</strong></p>
                     )}
                     {paymentMethod === "airtm" && (
-                      <p className="text-sm font-mono text-gray-800">AirTM: <strong>{resolvedStoreOwner?.paymentMethods?.airtm || "No configurado (Pregunte al vendedor)"}</strong></p>
+                      <p className="text-sm font-mono text-gray-800 dark:text-slate-200">AirTM: <strong>{resolvedStoreOwner?.paymentMethods?.airtm || "No configurado (Pregunte al vendedor)"}</strong></p>
                     )}
                     {paymentMethod === "ubbi_app" && (
-                      <p className="text-sm font-mono text-gray-800">Ubbi App: <strong>{resolvedStoreOwner?.paymentMethods?.ubbiApp || "No configurado (Pregunte al vendedor)"}</strong></p>
+                      <p className="text-sm font-mono text-gray-800 dark:text-slate-200">Ubbi App: <strong>{resolvedStoreOwner?.paymentMethods?.ubbiApp || "No configurado (Pregunte al vendedor)"}</strong></p>
                     )}
                     {paymentMethod === "binance" && (
-                      <p className="text-sm font-mono text-gray-800">Binance Pay ID: <strong>{resolvedStoreOwner?.paymentMethods?.binance || "No configurado (Pregunte al vendedor)"}</strong></p>
+                      <p className="text-sm font-mono text-gray-800 dark:text-slate-200">Binance Pay ID: <strong>{resolvedStoreOwner?.paymentMethods?.binance || "No configurado (Pregunte al vendedor)"}</strong></p>
                     )}
                     {paymentMethod === "cash_bs" && (
-                      <div className="text-sm font-mono text-gray-800 space-y-1">
+                      <div className="text-sm font-mono text-gray-800 dark:text-slate-200 space-y-1">
                         <p>Banco: <strong>{resolvedStoreOwner?.paymentMethods?.pagoMovilBank || "No configurado"}</strong></p>
                         <p>Teléfono: <strong>{resolvedStoreOwner?.paymentMethods?.pagoMovilPhone || "No configurado"}</strong></p>
                         <p>Cédula/RIF: <strong>{resolvedStoreOwner?.paymentMethods?.pagoMovilId || "No configurado"}</strong></p>
@@ -623,7 +655,27 @@ export const CheckoutModal = ({ product, onConfirm, onCancel, formatUSD, isOnlin
                       }} 
                       className="w-full text-xs text-gray-500 file:mr-4 file:py-2 file:px-4 file:rounded-xl file:border-0 file:text-xs file:font-black file:bg-violet-600/10 file:text-violet-700 hover:file:bg-violet-600/20 cursor-pointer"
                     />
-                    {paymentScreenshot && (
+                    <input 
+                      type="file" 
+                      ref={ocrFileInputRef} 
+                      accept="image/*" 
+                      capture="environment" 
+                      className="hidden" 
+                      onChange={async (e) => {
+                        const file = e.target.files?.[0];
+                        if (file) {
+                          try {
+                            const base64 = await compressImage(file, 600, 0.7);
+                            setPaymentScreenshot(base64);
+                            handleScanReceiptOCR(base64);
+                          } catch (err) {
+                            showToast("Error al comprimir/cargar la imagen", "error");
+                          }
+                        }
+                      }} 
+                    />
+
+                    {paymentScreenshot ? (
                       <div className="flex items-center gap-3 mt-2">
                         <div className="relative inline-block w-24 shrink-0">
                           <img src={paymentScreenshot} alt="Capture" className="w-24 h-24 object-cover rounded-xl border border-gray-200" />
@@ -637,19 +689,31 @@ export const CheckoutModal = ({ product, onConfirm, onCancel, formatUSD, isOnlin
                         </div>
                         <button
                           type="button"
-                          onClick={() => {
-                            showToast("Simulador OCR: Escaneando capture...", "success");
-                            setTimeout(() => {
-                              const mockRef = `${Math.floor(10000000 + Math.random() * 90000000)}`;
-                              setPaymentReference(mockRef);
-                              showToast(`OCR: Referencia detectada: ${mockRef}`, "success");
-                            }, 1500);
-                          }}
-                          className="bg-emerald-600 hover:bg-emerald-700 text-white font-black text-xs px-4 py-3 rounded-xl transition-all cursor-pointer border-none shadow-md flex items-center gap-1.5 active:scale-95"
+                          disabled={isScanningOCR}
+                          onClick={() => handleScanReceiptOCR(paymentScreenshot)}
+                          className="bg-emerald-600 hover:bg-emerald-700 text-white font-black text-xs px-4 py-3 rounded-xl transition-all cursor-pointer border-none shadow-md flex items-center gap-1.5 active:scale-95 disabled:opacity-50"
                         >
-                          ⚡ Conciliar por OCR (Simular)
+                          {isScanningOCR ? (
+                            <>
+                              <span className="animate-spin text-xs">🔄</span>
+                              <span>Analizando Comprobante...</span>
+                            </>
+                          ) : (
+                            <>
+                              <span>⚡ Conciliar con Visión AI</span>
+                            </>
+                          )}
                         </button>
                       </div>
+                    ) : (
+                      <button
+                        type="button"
+                        disabled={isScanningOCR}
+                        onClick={() => ocrFileInputRef.current?.click()}
+                        className="text-[11px] font-bold text-emerald-600 hover:text-emerald-700 flex items-center gap-1 mt-1 bg-emerald-50 dark:bg-emerald-950/30 px-3 py-1.5 rounded-lg border border-emerald-200 dark:border-emerald-800 cursor-pointer w-fit transition-colors"
+                      >
+                        <span>📷 Fotografiar / Subir Comprobante para Conciliación Automática</span>
+                      </button>
                     )}
                   </div>
                 </div>
@@ -681,8 +745,8 @@ export const CheckoutModal = ({ product, onConfirm, onCancel, formatUSD, isOnlin
             </div>
 
             {availableKPoints > 0 && product.allowKPoints !== false && (
-              <div className="bg-purple-50 p-4 rounded-xl border border-purple-200 space-y-2 animate-fade-in">
-                <label className="text-[10px] font-black text-purple-900 uppercase tracking-widest flex justify-between">
+              <div className="bg-purple-50 dark:bg-purple-950/30 p-4 rounded-xl border border-purple-200 dark:border-purple-800/50 space-y-2 animate-fade-in">
+                <label className="text-[10px] font-black text-purple-900 dark:text-purple-200 uppercase tracking-widest flex justify-between">
                   <span>Quemar {KFS_BRAND.economy.currency} Disponibles (Máx 50%)</span>
                   <span>Límite: {Math.min(availableKPoints, maxOrderPointsAllowed)}</span>
                 </label>
@@ -695,23 +759,23 @@ export const CheckoutModal = ({ product, onConfirm, onCancel, formatUSD, isOnlin
                   onChange={(e) => setKPointsToBurn(Math.min(parseInt(e.target.value) || 0, maxOrderPointsAllowed))}
                   className="w-full accent-purple-600"
                 />
-                <div className="flex justify-between text-xs font-bold text-purple-800">
+                <div className="flex justify-between text-xs font-bold text-purple-800 dark:text-purple-300">
                   <span>{effectiveKPointsToBurn} {KFS_BRAND.economy.currency}</span>
                   <span>Descuento: -${discountUSD.toFixed(2)}</span>
                 </div>
               </div>
             )}
             
-            <label className="flex items-center gap-3 p-4 border border-gray-200 rounded-xl cursor-pointer hover:bg-gray-50 transition-colors">
+            <label className="flex items-center gap-3 p-4 border border-gray-200 dark:border-white/10 rounded-xl cursor-pointer hover:bg-gray-50 dark:hover:bg-slate-800/60 transition-colors">
               <input type="checkbox" checked={applyIva} onChange={e => setApplyIva(e.target.checked)} className="w-5 h-5 text-violet-600 rounded focus:ring-violet-500 accent-violet-600" />
               <span className="font-bold text-slate-900 dark:text-white">Generar Factura Fiscal (IVA 16%)</span>
             </label>
 
             {applyIva && (
-              <div className="bg-amber-50/50 p-4 rounded-xl border border-amber-100 space-y-4 animate-fade-in">
+              <div className="bg-amber-50/50 dark:bg-amber-950/30 p-4 rounded-xl border border-amber-100 dark:border-amber-800/50 space-y-4 animate-fade-in">
                 <div className="flex justify-between items-center mb-1">
-                  <label className="text-[10px] font-black text-amber-900 uppercase tracking-widest block flex items-center gap-1.5">
-                    <Shield size={12} className="text-amber-600" />
+                  <label className="text-[10px] font-black text-amber-900 dark:text-amber-300 uppercase tracking-widest block flex items-center gap-1.5">
+                    <Shield size={12} className="text-amber-600 dark:text-amber-400" />
                     Datos Fiscales Obligatorios (SENIAT)
                   </label>
                   {customerRif && (
@@ -721,8 +785,8 @@ export const CheckoutModal = ({ product, onConfirm, onCancel, formatUSD, isOnlin
                   )}
                 </div>
                 <div>
-                  <label className="text-xs font-bold text-gray-500 uppercase tracking-widest mb-1 block">RIF / Cédula</label>
-                  <input required type="text" placeholder="Ej: V-12345678-9" value={customerRif} onChange={e => handleRifChange(e.target.value)} className="w-full bg-white border border-amber-200 rounded-xl px-4 py-3 font-bold text-gray-900 focus:outline-none focus:ring-2 focus:ring-amber-500" />
+                  <label className="text-xs font-bold text-gray-500 dark:text-slate-400 uppercase tracking-widest mb-1 block">RIF / Cédula</label>
+                  <input required type="text" placeholder="Ej: V-12345678-9" value={customerRif} onChange={e => handleRifChange(e.target.value)} className="w-full bg-white dark:bg-slate-900 border border-amber-200 dark:border-amber-700/60 rounded-xl px-4 py-3 font-bold text-gray-900 dark:text-white focus:outline-none focus:ring-2 focus:ring-amber-500" />
                 </div>
               </div>
             )}
@@ -764,11 +828,11 @@ export const CheckoutModal = ({ product, onConfirm, onCancel, formatUSD, isOnlin
             </div>
 
             <div className="bg-slate-50 dark:bg-slate-800/60 p-4 rounded-xl border border-slate-200 dark:border-white/10 space-y-2">
-              <div className="flex justify-between text-sm font-bold text-gray-600"><span>Subtotal:</span> <span>{formatUSD(price)}</span></div>
-              {couponDiscountUSD > 0 && <div className="flex justify-between text-sm font-bold text-emerald-600"><span>Descuento Cupón:</span> <span>-{formatUSD(couponDiscountUSD)}</span></div>}
-              {applyIva && <div className="flex justify-between text-sm font-bold text-gray-600"><span>IVA (16%):</span> <span className="text-red-500">+{formatUSD(iva)}</span></div>}
-              {isForeign && <div className="flex justify-between text-sm font-bold text-gray-600"><span>IGTF (3%):</span> <span className="text-red-500">+{formatUSD(igtf)}</span></div>}
-              {kPointsToBurn > 0 && <div className="flex justify-between text-sm font-bold text-purple-600"><span>Descuento {KFS_BRAND.economy.currency}:</span> <span>-{formatUSD(discountUSD)}</span></div>}
+              <div className="flex justify-between text-sm font-bold text-gray-600 dark:text-slate-300"><span>Subtotal:</span> <span>{formatUSD(price)}</span></div>
+              {couponDiscountUSD > 0 && <div className="flex justify-between text-sm font-bold text-emerald-600 dark:text-emerald-400"><span>Descuento Cupón:</span> <span>-{formatUSD(couponDiscountUSD)}</span></div>}
+              {applyIva && <div className="flex justify-between text-sm font-bold text-gray-600 dark:text-slate-300"><span>IVA (16%):</span> <span className="text-red-500 dark:text-red-400">+{formatUSD(iva)}</span></div>}
+              {isForeign && <div className="flex justify-between text-sm font-bold text-gray-600 dark:text-slate-300"><span>IGTF (3%):</span> <span className="text-red-500 dark:text-red-400">+{formatUSD(igtf)}</span></div>}
+              {kPointsToBurn > 0 && <div className="flex justify-between text-sm font-bold text-purple-600 dark:text-purple-300"><span>Descuento {KFS_BRAND.economy.currency}:</span> <span>-{formatUSD(discountUSD)}</span></div>}
               <div className="flex justify-between items-center text-lg font-black text-slate-900 dark:text-white pt-2 border-t border-slate-200 dark:border-white/10 mt-2">
                 <span>Total a Pagar:</span> 
                 <div className="text-right">
@@ -788,12 +852,21 @@ export const CheckoutModal = ({ product, onConfirm, onCancel, formatUSD, isOnlin
               </button>
               <button 
                 data-testid="checkout-confirm-btn"
-                disabled={(paymentMethod === 'split_currency' && ((parseFloat(splitAmount1) || 0) <= 0 || (parseFloat(splitAmount1) || 0) > total)) || (applyIva && !validateRif(customerRif))}
+                disabled={isProcessingPayment || (paymentMethod === 'split_currency' && ((parseFloat(splitAmount1) || 0) <= 0 || (parseFloat(splitAmount1) || 0) > total)) || (applyIva && !validateRif(customerRif))}
                 onClick={handleConfirm} 
                 className="w-full sm:w-2/3 py-3.5 rounded-xl font-black text-slate-950 bg-gradient-to-r from-emerald-400 to-teal-400 hover:from-emerald-300 hover:to-teal-300 shadow-lg shadow-emerald-500/25 active:scale-95 transition-all cursor-pointer disabled:opacity-50 disabled:bg-gray-400 disabled:cursor-not-allowed border border-emerald-300 flex items-center justify-center gap-2 text-xs sm:text-sm tracking-wide"
               >
-                <span>{isOnline ? "Enviar Pago a Revisión" : applyIva ? "Emitir Factura Fiscal" : "Cobrar " + formatUSD(total)}</span>
-                {!isOnline && <span className="text-[11px] font-mono font-black px-1.5 py-0.5 rounded bg-emerald-600/20 text-emerald-950 dark:text-emerald-900">Bs. {totalBs.toFixed(2)}</span>}
+                {isProcessingPayment ? (
+                  <span className="flex items-center justify-center gap-2">
+                    <span className="inline-block w-3.5 h-3.5 border-2 border-slate-950 border-t-transparent rounded-full animate-spin"></span>
+                    <span>Procesando cobro seguro...</span>
+                  </span>
+                ) : (
+                  <>
+                    <span>{isOnline ? "Enviar Pago a Revisión" : applyIva ? "Emitir Factura Fiscal" : "Cobrar " + formatUSD(total)}</span>
+                    {!isOnline && <span className="text-[11px] font-mono font-black px-1.5 py-0.5 rounded bg-emerald-600/20 text-emerald-950 dark:text-emerald-900">Bs. {totalBs.toFixed(2)}</span>}
+                  </>
+                )}
               </button>
             </div>
           </div>

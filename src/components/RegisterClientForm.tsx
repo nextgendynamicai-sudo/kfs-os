@@ -122,9 +122,15 @@ export const RegisterClientForm = ({ onRegister, onCancel, standalone = true, de
       const defaultAvatar = "https://images.unsplash.com/photo-1578575437130-527eed3abbec?w=150&auto=format&fit=crop&q=80";
       const defaultCedula = "default_cedula_doc";
 
+      const isDigitalPreset = formData.business_preset === "AXIS-ONLY";
+      const planMonthlyUSD = isDigitalPreset ? 20 : 30;
       const fallbackData = {
         ...formData,
-        enabledServices,
+        enabledServices: isDigitalPreset
+          ? enabledServices.filter((s) => s !== "pos_checkout" && s !== "fiscal_printer")
+          : enabledServices,
+        subscriptionPlan: isDigitalPreset ? "exclusive_digital_20" : "exclusive_full_30",
+        subscriptionCost: planMonthlyUSD,
         idCard: formData.idCard.trim() || "V00000000",
         address: formData.address.trim() || "Dirección Comercial Principal",
         avatar: avatar || defaultAvatar,
@@ -252,10 +258,10 @@ export const RegisterClientForm = ({ onRegister, onCancel, standalone = true, de
       </div>
 
       <div className="flex flex-col mb-2">
-        <label className={`text-xs font-black mb-1 ml-1 uppercase tracking-widest ${standalone ? "text-violet-700" : "text-violet-800"}`}>Tipo de Ecosistema / Preset</label>
+        <label className={`text-xs font-black mb-1 ml-1 uppercase tracking-widest ${standalone ? "text-violet-700" : "text-violet-800"}`}>Oferta Exclusiva Mensual / Tipo de Comercio</label>
         <select required value={formData.business_preset} onChange={e => setFormData({ ...formData, business_preset: e.target.value })} className={`w-full border rounded-lg px-4 py-3 text-sm focus:outline-none focus:ring-2 focus:ring-violet-400 transition-all font-bold cursor-pointer ${standalone ? "bg-violet-50/50 border-violet-100 text-violet-950 placeholder:text-slate-400" : "bg-violet-50/30 border-violet-100 text-violet-950 placeholder:text-slate-400"}`}>
-          <option value="RETAIL-QUICK">Tienda Física POS (Inventario, Balanza, Impresora)</option>
-          <option value="AXIS-ONLY">Sólo Puntos Axis (Fidelización Digital, Sin Local Físico)</option>
+          <option value="RETAIL-QUICK">🔥 Todo Incluido ($30 USD/mes) — POS Físico + Tienda Web + Inventario + Fiscal</option>
+          <option value="AXIS-ONLY">🌐 Solo Digital ($20 USD/mes) — Vitrina Digital & Puntos Axis (Sin POS Físico)</option>
         </select>
       </div>
 

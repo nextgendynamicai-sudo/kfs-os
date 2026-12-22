@@ -27,10 +27,7 @@ export async function GET(request: Request) {
     !supabaseUrl.startsWith('http') ||
     supabaseUrl.includes('[SENSITIVE]') ||
     supabaseUrl.includes('your-project-id') ||
-    supabaseUrl.includes('dummy-project') ||
-    supabaseUrl.includes('uplgtylqjkxallwtnehj') ||
-    supabaseUrl.includes('poycfdnudyrgtyegvnoa') ||
-    supabaseUrl.includes('dvrjjaehiugjdsqhuhyo');
+    supabaseUrl.includes('dummy-project');
 
   if (isDeprecatedSupabase) {
     return NextResponse.json({ 

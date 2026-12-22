@@ -99,33 +99,33 @@ export function PushCommandCenter({ currentUser }: any) {
   };
 
   return (
-    <div className="bg-[#EEF2F5] shadow-[10px_10px_20px_#d1d9e6,-10px_-10px_20px_#ffffff] border-none rounded-[2.5rem] p-6 md:p-8 space-y-8">
-      <div className="flex items-center gap-3 border-b border-gray-200 pb-4">
-        <div className="p-3 bg-violet-100 rounded-xl">
-          <Send size={24} className="text-violet-600" />
+    <div className="bg-white dark:bg-slate-900 border border-slate-200/80 dark:border-white/10 shadow-xl rounded-[2.5rem] p-6 md:p-8 space-y-8 transition-colors">
+      <div className="flex items-center gap-3 border-b border-slate-200/80 dark:border-white/10 pb-4">
+        <div className="p-3 bg-violet-100 dark:bg-violet-500/15 rounded-xl">
+          <Send size={24} className="text-violet-600 dark:text-violet-400" />
         </div>
         <div>
-          <h2 className="text-2xl font-black text-violet-900">Broadcast Center</h2>
-          <p className="text-sm text-gray-500">Centro de comando para Notificaciones Push</p>
+          <h2 className="text-2xl font-black text-slate-900 dark:text-white">Broadcast Center</h2>
+          <p className="text-sm text-slate-500 dark:text-slate-400">Centro de comando para Notificaciones Push en toda la red</p>
         </div>
       </div>
 
       <div className="space-y-6">
         {/* Audience */}
         <div>
-          <label className="text-xs font-bold text-violet-900 uppercase tracking-wider mb-3 flex items-center gap-2">
-            <Users size={16} /> 1. Audiencia (Roles)
+          <label className="text-xs font-bold text-slate-800 dark:text-slate-200 uppercase tracking-wider mb-3 flex items-center gap-2">
+            <Users size={16} className="text-violet-600 dark:text-violet-400" /> 1. Audiencia (Roles)
           </label>
           <div className="grid grid-cols-2 md:grid-cols-3 gap-3">
             {Object.keys(roles).map((role) => (
-              <label key={role} className="flex items-center gap-2 cursor-pointer bg-white p-3 rounded-xl shadow-sm border border-transparent hover:border-violet-200 transition-colors">
+              <label key={role} className="flex items-center gap-2.5 cursor-pointer bg-slate-50 dark:bg-slate-800/70 p-3 rounded-xl border border-slate-200/80 dark:border-white/10 hover:border-violet-400 transition-colors">
                 <input 
                   type="checkbox" 
                   checked={roles[role]} 
                   onChange={() => handleRoleChange(role)}
                   className="accent-violet-600 w-4 h-4 cursor-pointer"
                 />
-                <span className="text-sm font-bold text-gray-700 capitalize">{role}</span>
+                <span className="text-sm font-bold text-slate-700 dark:text-slate-200 capitalize">{role}</span>
               </label>
             ))}
           </div>
@@ -135,27 +135,27 @@ export function PushCommandCenter({ currentUser }: any) {
         <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
           <div className="space-y-4">
             <div>
-              <label className="text-xs font-bold text-violet-900 uppercase tracking-wider block mb-2">2. Título de Notificación</label>
+              <label className="text-xs font-bold text-slate-800 dark:text-slate-200 uppercase tracking-wider block mb-2">2. Título de Notificación</label>
               <input 
                 type="text" 
                 value={title}
                 onChange={e => setTitle(e.target.value)}
                 placeholder="Ej. ¡Oferta Relámpago!"
-                className="w-full bg-white text-slate-950 font-bold px-4 py-3 rounded-xl border-2 border-slate-300 shadow-inner focus:ring-2 focus:ring-violet-400 outline-none text-sm placeholder:text-slate-400"
+                className="w-full bg-slate-50 dark:bg-slate-800/80 text-slate-900 dark:text-white font-semibold px-4 py-3 rounded-xl border border-slate-200 dark:border-white/10 focus:ring-2 focus:ring-violet-500/30 focus:border-violet-500 outline-none text-sm placeholder:text-slate-400"
               />
             </div>
             <div>
-              <label className="text-xs font-bold text-violet-900 uppercase tracking-wider block mb-2">3. Mensaje Principal</label>
+              <label className="text-xs font-bold text-slate-800 dark:text-slate-200 uppercase tracking-wider block mb-2">3. Mensaje Principal</label>
               <textarea 
                 value={message}
                 onChange={e => setMessage(e.target.value)}
                 placeholder="Escribe el cuerpo del mensaje..."
                 rows={3}
-                className="w-full bg-white text-slate-950 font-bold px-4 py-3 rounded-xl border-2 border-slate-300 shadow-inner focus:ring-2 focus:ring-violet-400 outline-none text-sm resize-none placeholder:text-slate-400"
+                className="w-full bg-slate-50 dark:bg-slate-800/80 text-slate-900 dark:text-white font-semibold px-4 py-3 rounded-xl border border-slate-200 dark:border-white/10 focus:ring-2 focus:ring-violet-500/30 focus:border-violet-500 outline-none text-sm resize-none placeholder:text-slate-400"
               ></textarea>
             </div>
             <div>
-              <label className="text-xs font-bold text-violet-900 uppercase tracking-wider block mb-2 flex items-center gap-2">
+              <label className="text-xs font-bold text-slate-800 dark:text-slate-200 uppercase tracking-wider block mb-2 flex items-center gap-2">
                 <ImageIcon size={14} /> 4. Adjuntar Imagen (Opcional)
               </label>
               <ImageUploadWidget 
@@ -167,23 +167,23 @@ export function PushCommandCenter({ currentUser }: any) {
           </div>
 
           {/* Preview Panel */}
-          <div className="bg-[#EEF2F5] shadow-[inset_5px_5px_10px_#d1d9e6,inset_-5px_-5px_10px_#ffffff] rounded-2xl p-6 flex flex-col">
-            <span className="text-[10px] text-gray-400 uppercase tracking-widest font-bold mb-4">Preview en Dispositivo</span>
-            <div className="bg-white rounded-xl shadow-lg overflow-hidden flex-1 border border-gray-100 flex flex-col">
+          <div className="bg-slate-50 dark:bg-slate-950/60 border border-slate-200/80 dark:border-white/10 rounded-2xl p-6 flex flex-col">
+            <span className="text-[11px] text-slate-500 dark:text-slate-400 uppercase tracking-widest font-bold mb-4">Vista Previa en Dispositivo</span>
+            <div className="bg-white dark:bg-slate-900 rounded-xl shadow-md overflow-hidden flex-1 border border-slate-200/80 dark:border-white/10 flex flex-col">
               {imageUrl ? (
-                <div className="h-32 bg-gray-100 w-full">
+                <div className="h-32 bg-slate-100 dark:bg-slate-800 w-full">
                   <img src={imageUrl} alt="Push preview" className="w-full h-full object-cover" onError={(e) => (e.currentTarget.src = "/kfs-logo.png")} />
                 </div>
               ) : (
-                <div className="h-32 bg-gray-100 w-full flex items-center justify-center border-b border-gray-100">
-                  <ImageIcon size={32} className="text-gray-300" />
+                <div className="h-32 bg-slate-100 dark:bg-slate-800 w-full flex items-center justify-center border-b border-slate-100 dark:border-white/5">
+                  <ImageIcon size={32} className="text-slate-300 dark:text-slate-600" />
                 </div>
               )}
-              <div className="p-4 flex gap-3">
-                <div className="w-10 h-10 rounded-full bg-violet-100 flex-shrink-0"></div>
+              <div className="p-4 flex gap-3 items-center">
+                <img src="/icon.png" alt="App Icon" className="w-10 h-10 rounded-xl object-contain bg-violet-50 dark:bg-violet-500/10 p-1 flex-shrink-0" />
                 <div>
-                  <h4 className="font-bold text-sm text-gray-900 leading-tight">{title || "Título"}</h4>
-                  <p className="text-xs text-gray-600 mt-1 line-clamp-2">{message || "El mensaje aparecerá aquí..."}</p>
+                  <h4 className="font-bold text-sm text-slate-900 dark:text-white leading-tight">{title || "Título de la alerta"}</h4>
+                  <p className="text-xs text-slate-600 dark:text-slate-300 mt-1 line-clamp-2">{message || "El mensaje aparecerá aquí..."}</p>
                 </div>
               </div>
             </div>
@@ -191,15 +191,15 @@ export function PushCommandCenter({ currentUser }: any) {
         </div>
 
         {/* Deep Linking */}
-        <div className="bg-white/50 p-6 rounded-2xl border border-gray-200">
-          <label className="text-xs font-bold text-violet-900 uppercase tracking-wider mb-4 flex items-center gap-2">
-            <LinkIcon size={16} /> 5. Destino (Deep Linking) al Tocar
+        <div className="bg-slate-50 dark:bg-slate-950/60 p-6 rounded-2xl border border-slate-200/80 dark:border-white/10">
+          <label className="text-xs font-bold text-slate-800 dark:text-slate-200 uppercase tracking-wider mb-4 flex items-center gap-2">
+            <LinkIcon size={16} className="text-violet-600 dark:text-violet-400" /> 5. Destino (Deep Linking) al Tocar
           </label>
           <div className="flex flex-col md:flex-row gap-4">
             <select 
               value={destinationType} 
               onChange={e => setDestinationType(e.target.value)}
-              className="bg-white px-4 py-3 rounded-xl border-none shadow-sm focus:ring-2 focus:ring-violet-400 outline-none text-sm w-full md:w-1/3 font-bold text-gray-700"
+              className="bg-white dark:bg-slate-900 px-4 py-3 rounded-xl border border-slate-200 dark:border-white/10 focus:ring-2 focus:ring-violet-500/30 outline-none text-sm w-full md:w-1/3 font-bold text-slate-800 dark:text-white"
             >
               <option value="app">App Principal</option>
               <option value="external">URL Externa</option>
@@ -213,7 +213,7 @@ export function PushCommandCenter({ currentUser }: any) {
                 value={destinationValue}
                 onChange={e => setDestinationValue(e.target.value)}
                 placeholder={destinationType === 'external' ? 'https://...' : destinationType === 'local' ? 'ID del Local' : 'ID del Producto'}
-                className="w-full md:w-2/3 bg-white px-4 py-3 rounded-xl border-none shadow-inner focus:ring-2 focus:ring-violet-400 outline-none text-sm"
+                className="w-full md:w-2/3 bg-white dark:bg-slate-900 text-slate-900 dark:text-white px-4 py-3 rounded-xl border border-slate-200 dark:border-white/10 focus:ring-2 focus:ring-violet-500/30 outline-none text-sm"
               />
             )}
           </div>

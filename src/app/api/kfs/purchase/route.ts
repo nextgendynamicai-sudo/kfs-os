@@ -1,9 +1,10 @@
 import { NextResponse } from 'next/server';
 import { createClient } from '@supabase/supabase-js';
 
-const supabaseUrl = process.env.NEXT_PUBLIC_SUPABASE_URL || '';
-const supabaseKey = process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY || '';
-const isConfigured = Boolean(supabaseUrl && typeof supabaseUrl === 'string' && supabaseUrl.startsWith('http') && !supabaseUrl.includes('[SENSITIVE]') && supabaseKey && !supabaseKey.includes('[SENSITIVE]'));
+const cleanEnv = (val?: string) => (val ? val.replace(/[\uFEFF\u200B]/g, '').trim() : '');
+const supabaseUrl = cleanEnv(process.env.NEXT_PUBLIC_SUPABASE_URL);
+const supabaseKey = cleanEnv(process.env.SUPABASE_SERVICE_ROLE_KEY) || cleanEnv(process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY);
+const isConfigured = Boolean(supabaseUrl && supabaseUrl.startsWith('http') && !supabaseUrl.includes('[SENSITIVE]') && supabaseKey && !supabaseKey.includes('[SENSITIVE]'));
 const supabase = isConfigured ? createClient(supabaseUrl, supabaseKey) : null;
 
 export async function POST(req: Request) {
@@ -12,6 +13,16 @@ export async function POST(req: Request) {
   }
 
   try {
+    const origin = req.headers.get('origin') || '';
+    const host = req.headers.get('host') || '';
+    const secFetchSite = req.headers.get('sec-fetch-site') || '';
+    const internalSecret = req.headers.get('x-kfs-internal-secret') || '';
+    const serverSecret = cleanEnv(process.env.KFS_INTERNAL_SECRET) || cleanEnv(process.env.INTERNAL_SERVICE_KEY);
+    const hasInternalSecret = Boolean(serverSecret && internalSecret === serverSecret);
+    if (!hasInternalSecret && (secFetchSite === 'cross-site' || (origin && host && !origin.includes(host)))) {
+      return NextResponse.json({ error: 'Cross-origin purchase request rejected.' }, { status: 403 });
+    }
+
     const { product, paymentMethod, applyIva, customerPhone, clientId, vendedorId } = await req.json();
 
     if (!clientId || !product || product.price === undefined || product.price === null) {
@@ -47,15 +58,28 @@ export async function POST(req: Request) {
       const client = db.clients?.find((c: any) => c.id === clientId);
       if (!client) return NextResponse.json({ error: 'Client not found' }, { status: 404 });
 
-      // Lógica de cálculo B2B
+      // Resolver precio autoritativo desde catálogo DB si el producto existe
+      const authoritativeProd = product.id
+        ? db.products?.find((p: any) => p.id === product.id && p.clientId === clientId)
+        : null;
+      const authoritativePrice = authoritativeProd
+        ? Number(authoritativeProd.priceUSD ?? authoritativeProd.price ?? itemPrice)
+        : itemPrice;
+
+      if (isNaN(authoritativePrice) || authoritativePrice <= 0) {
+        return NextResponse.json({ error: 'Precio autoritativo de producto inválido' }, { status: 400 });
+      }
+
+      // Lógica de cálculo B2B en centavos enteros
       let kfsFeePercentage = client.kfsFeePercentage || 0.05;
       if ((client.onboardedUsers || 0) >= 50) {
         kfsFeePercentage = 0.03;
       }
 
-      const priceUSD = applyIva ? itemPrice * 1.16 : itemPrice;
-      const subTotalUSD = priceUSD;
-      const kfsFee = subTotalUSD * kfsFeePercentage;
+      const baseCents = Math.round(authoritativePrice * 100);
+      const totalCents = applyIva ? Math.round(baseCents * 1.16) : baseCents;
+      const subTotalUSD = totalCents / 100;
+      const kfsFee = Math.round(totalCents * kfsFeePercentage) / 100;
 
       const transaction = {
         id: `tx${Date.now()}_${Math.floor(Math.random() * 1000)}`,

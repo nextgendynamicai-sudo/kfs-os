@@ -10,7 +10,7 @@ import { TermsAcceptance, generateLegalTermsAudit } from "./TermsAcceptance";
 interface RegistrationModalProps {
   isOpen: boolean;
   onClose: () => void;
-  offerType: "demo" | "pionero" | null;
+  offerType: "demo" | "pionero" | "full" | "digital" | null;
 }
 
 export function RegistrationModal({ isOpen, onClose, offerType }: RegistrationModalProps) {
@@ -29,7 +29,8 @@ export function RegistrationModal({ isOpen, onClose, offerType }: RegistrationMo
 
   if (!isOpen || !offerType) return null;
 
-  const isDemo = offerType === "demo";
+  const isDigital = offerType === "digital" || offerType === "demo";
+  const isDemo = isDigital;
 
   const handleChange = (e: React.ChangeEvent<HTMLInputElement>) => {
     setFormData({ ...formData, [e.target.name]: e.target.value });
@@ -41,8 +42,9 @@ export function RegistrationModal({ isOpen, onClose, offerType }: RegistrationMo
     try {
       await registerCommerceWithOffer({
         ...formData,
+        business_preset: isDigital ? "AXIS-ONLY" : "RETAIL-QUICK",
         termsAudit: generateLegalTermsAudit()
-      }, offerType);
+      }, isDigital ? "digital" : "full");
       onClose();
     } catch (error) {
       console.error(error);
@@ -81,10 +83,10 @@ export function RegistrationModal({ isOpen, onClose, offerType }: RegistrationMo
               ? "bg-violet-900/60 text-violet-300 border-violet-800" 
               : "bg-amber-900/60 text-amber-300 border-amber-800"
           }`}>
-            {isDemo ? "Demo Monopoly OS" : "Tarifa Pionera"}
+            {isDigital ? "🌐 Oferta Exclusiva Solo Digital · $20 USD/mes" : "🔥 Oferta Exclusiva Todo Incluido · $30 USD/mes"}
           </span>
           <h2 className="text-2xl font-black text-white mt-4">
-            Activa tu Nodo Comercial
+            {isDigital ? "Activa tu Comercio Digital ($20/mes)" : "Activa Todo el Ecosistema ($30/mes)"}
           </h2>
           <p className="text-xs text-slate-400 mt-1">
             Completa tus datos para formalizar el registro en KFS OS.

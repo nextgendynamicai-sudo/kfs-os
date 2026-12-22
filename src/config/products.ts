@@ -1,30 +1,16 @@
-export const VENEZUELAN_PRODUCTS_CATALOG: Record<string, { name: string; imgUrl: string; category: string; brand: string }> = {
-  "7591006000016": { name: "Harina PAN Blanca (1kg)", imgUrl: "https://images.unsplash.com/photo-1574484284002-952d92456975?w=500&auto=format&fit=crop&q=60", category: "Alimentos", brand: "Alimentos Polar" },
-  "7591005000574": { name: "Margarina Mavesa Común (500g)", imgUrl: "https://images.unsplash.com/photo-1589985270826-4b7bb135bc9d?w=500&auto=format&fit=crop&q=60", category: "Alimentos", brand: "Alimentos Polar" },
-  "7591005001151": { name: "Mayonesa Mavesa Tradicional (445g)", imgUrl: "https://images.unsplash.com/photo-1571266028243-e4bb33394de9?w=500&auto=format&fit=crop&q=60", category: "Alimentos", brand: "Alimentos Polar" },
-  "7591001000219": { name: "Malta Polar Botella (250ml)", imgUrl: "https://images.unsplash.com/photo-1622483767028-3f66f32aef97?w=500&auto=format&fit=crop&q=60", category: "Bebidas", brand: "Cervecería Polar" },
-  "7591001000110": { name: "Cerveza Polar Pilsen (Tercio 295ml)", imgUrl: "https://images.unsplash.com/photo-1608270176050-12ec0f24ee3d?w=500&auto=format&fit=crop&q=60", category: "Bebidas", brand: "Cervecería Polar" },
-  "7591395000147": { name: "Pirulin Original (Lata 190g)", imgUrl: "https://images.unsplash.com/photo-1590080875515-8a3a8dc5735e?w=500&auto=format&fit=crop&q=60", category: "Dulces", brand: "Nucita Venezolana" },
-  "7591016205722": { name: "Galleta Savoy Cocosette (50g)", imgUrl: "https://images.unsplash.com/photo-1558961312-503d216d5813?w=500&auto=format&fit=crop&q=60", category: "Dulces", brand: "Nestlé Savoy" },
-  "7591016205708": { name: "Galleta Savoy Susy (50g)", imgUrl: "https://images.unsplash.com/photo-1509440159596-0249088772ff?w=500&auto=format&fit=crop&q=60", category: "Dulces", brand: "Nestlé Savoy" },
-  "7591016035251": { name: "Chocolate Savoy de Leche (130g)", imgUrl: "https://images.unsplash.com/photo-1511381939415-e44015466834?w=500&auto=format&fit=crop&q=60", category: "Dulces", brand: "Nestlé Savoy" },
-  "7591016035404": { name: "Bombón Savoy Toronto (Bolsa 36u)", imgUrl: "https://images.unsplash.com/photo-1544025162-d76694265947?w=500&auto=format&fit=crop&q=60", category: "Dulces", brand: "Nestlé Savoy" },
-  "7591005001229": { name: "Queso Fundido Rikesa Cheddar (300g)", imgUrl: "https://images.unsplash.com/photo-1552767059-ce182ead6c1b?w=500&auto=format&fit=crop&q=60", category: "Alimentos", brand: "Alimentos Polar" },
-  "7591041000675": { name: "Queso Fundido Cheez Whiz (300g)", imgUrl: "https://images.unsplash.com/photo-1586190848861-99aa4a171e90?w=500&auto=format&fit=crop&q=60", category: "Alimentos", brand: "Kraft" },
-  "7591005002042": { name: "Toddy Chocolate en Polvo (400g)", imgUrl: "https://images.unsplash.com/photo-1544787219-7f47ccb76574?w=500&auto=format&fit=crop&q=60", category: "Bebidas", brand: "Alimentos Polar" },
-  "7591018000547": { name: "Salsa de Tomate Pampero (397g)", imgUrl: "https://images.unsplash.com/photo-1595855759920-86582396756a?w=500&auto=format&fit=crop&q=60", category: "Alimentos", brand: "Pampero" },
-  "7591642000678": { name: "Arroz Mary Dorado Extra (1kg)", imgUrl: "https://images.unsplash.com/photo-1586201375761-83865001e31c?w=500&auto=format&fit=crop&q=60", category: "Alimentos", brand: "Alimentos Mary" },
-  "7591024001019": { name: "Café Molido Fama de América (250g)", imgUrl: "https://images.unsplash.com/photo-1509042239860-f550ce710b93?w=500&auto=format&fit=crop&q=60", category: "Alimentos", brand: "Fama de América" },
-  "7591006001044": { name: "Pasta Primor Spaghetti (1kg)", imgUrl: "https://images.unsplash.com/photo-1612966608997-30d211b2e1c4?w=500&auto=format&fit=crop&q=60", category: "Alimentos", brand: "Alimentos Polar" },
-  "7591060000120": { name: "Diablitos Underwood Jamón (115g)", imgUrl: "https://images.unsplash.com/photo-1534482421-64566f976cfa?w=500&auto=format&fit=crop&q=60", category: "Alimentos", brand: "Diablitos Underwood" },
-  "7591021000107": { name: "Atún Margarita en Aceite (140g)", imgUrl: "https://images.unsplash.com/photo-1599084993091-1cb5c0721cc6?w=500&auto=format&fit=crop&q=60", category: "Alimentos", brand: "Alimentos Polar" },
-  "759104101405": { name: "Salsa Inglesa Kraft (150ml)", imgUrl: "https://images.unsplash.com/photo-1589135306090-e555e09fbeb6?w=500&auto=format&fit=crop&q=60", category: "Alimentos", brand: "Kraft" },
-  "7591005000758": { name: "Vinagre Blanco Mavesa (1L)", imgUrl: "https://images.unsplash.com/photo-1563206767-5b18f218e8de?w=500&auto=format&fit=crop&q=60", category: "Alimentos", brand: "Alimentos Polar" },
-  "7591005002905": { name: "Detergente Polvo Las Llaves (1kg)", imgUrl: "https://images.unsplash.com/photo-1607834306387-3ec72cc274b7?w=500&auto=format&fit=crop&q=60", category: "Limpieza", brand: "Alimentos Polar" },
-  "7591005001601": { name: "Jabón Azul Las Llaves Bebé (250g)", imgUrl: "https://images.unsplash.com/photo-1600857544200-b2f666a9a2ec?w=500&auto=format&fit=crop&q=60", category: "Limpieza", brand: "Alimentos Polar" },
-  "7591142100014": { name: "Harina de Trigo Robin Hood (1kg)", imgUrl: "https://images.unsplash.com/photo-1509440159596-0249088772ff?w=500&auto=format&fit=crop&q=60", category: "Alimentos", brand: "Monaca" },
-  "7591736000454": { name: "Suavizante Ensueño Floral (1L)", imgUrl: "https://images.unsplash.com/photo-1585130401366-fe05a8d813c4?w=500&auto=format&fit=crop&q=60", category: "Limpieza", brand: "Corimon" }
+import {
+  VENEZUELAN_BARCODES_MASTER,
+  MASTER_PRODUCTS_LIST,
+  TOP_VENEZUELA_STARTER_KIT,
+  MasterBarcodeProduct
+} from "./venezuelanBarcodesMaster";
+
+export {
+  VENEZUELAN_BARCODES_MASTER,
+  MASTER_PRODUCTS_LIST,
+  TOP_VENEZUELA_STARTER_KIT
 };
+export type { MasterBarcodeProduct };
 
 export interface StarterProductItem {
   id?: string;
@@ -39,30 +25,34 @@ export interface StarterProductItem {
   description: string;
 }
 
-export const STARTER_VENEZUELAN_PRODUCTS: StarterProductItem[] = [
-  { id: "starter_7591006000016", barcode: "7591006000016", name: "Harina PAN Blanca (1kg)", priceUSD: 1.25, costUSD: 0.95, stock: 40, category: "Alimentos", brand: "Alimentos Polar", imgUrl: "https://images.unsplash.com/photo-1574484284002-952d92456975?w=500&auto=format&fit=crop&q=60", description: "Harina de maíz blanco precocida tradicional." },
-  { id: "starter_7591005000574", barcode: "7591005000574", name: "Margarina Mavesa Común (500g)", priceUSD: 1.80, costUSD: 1.40, stock: 24, category: "Alimentos", brand: "Alimentos Polar", imgUrl: "https://images.unsplash.com/photo-1589985270826-4b7bb135bc9d?w=500&auto=format&fit=crop&q=60", description: "Margarina suave con sal tradicional venezolana." },
-  { id: "starter_7591005001151", barcode: "7591005001151", name: "Mayonesa Mavesa Tradicional (445g)", priceUSD: 2.30, costUSD: 1.80, stock: 20, category: "Alimentos", brand: "Alimentos Polar", imgUrl: "https://images.unsplash.com/photo-1571266028243-e4bb33394de9?w=500&auto=format&fit=crop&q=60", description: "Mayonesa clásica cremosa." },
-  { id: "starter_7591001000219", barcode: "7591001000219", name: "Malta Polar Botella (250ml)", priceUSD: 0.90, costUSD: 0.65, stock: 48, category: "Bebidas", brand: "Cervecería Polar", imgUrl: "https://images.unsplash.com/photo-1622483767028-3f66f32aef97?w=500&auto=format&fit=crop&q=60", description: "Bebida de malta nutritiva y refrescante." },
-  { id: "starter_7591001000110", barcode: "7591001000110", name: "Cerveza Polar Pilsen (Tercio 295ml)", priceUSD: 1.10, costUSD: 0.80, stock: 48, category: "Bebidas", brand: "Cervecería Polar", imgUrl: "https://images.unsplash.com/photo-1608270176050-12ec0f24ee3d?w=500&auto=format&fit=crop&q=60", description: "Cerveza tipo Pilsen bien fría." },
-  { id: "starter_7591395000147", barcode: "7591395000147", name: "Pirulin Original (Lata 190g)", priceUSD: 4.50, costUSD: 3.50, stock: 15, category: "Dulces", brand: "Nucita Venezolana", imgUrl: "https://images.unsplash.com/photo-1590080875515-8a3a8dc5735e?w=500&auto=format&fit=crop&q=60", description: "Barquillas rellenas de chocolate y avellana." },
-  { id: "starter_7591016205722", barcode: "7591016205722", name: "Galleta Savoy Cocosette (50g)", priceUSD: 0.85, costUSD: 0.60, stock: 36, category: "Dulces", brand: "Nestlé Savoy", imgUrl: "https://images.unsplash.com/photo-1558961312-503d216d5813?w=500&auto=format&fit=crop&q=60", description: "Galleta crujiente rellena con crema de coco." },
-  { id: "starter_7591016205708", barcode: "7591016205708", name: "Galleta Savoy Susy (50g)", priceUSD: 0.85, costUSD: 0.60, stock: 36, category: "Dulces", brand: "Nestlé Savoy", imgUrl: "https://images.unsplash.com/photo-1509440159596-0249088772ff?w=500&auto=format&fit=crop&q=60", description: "Galleta rellena con crema de chocolate." },
-  { id: "starter_7591016035251", barcode: "7591016035251", name: "Chocolate Savoy de Leche (130g)", priceUSD: 2.20, costUSD: 1.65, stock: 24, category: "Dulces", brand: "Nestlé Savoy", imgUrl: "https://images.unsplash.com/photo-1511381939415-e44015466834?w=500&auto=format&fit=crop&q=60", description: "Chocolate con leche tradicional venezolano." },
-  { id: "starter_7591016035404", barcode: "7591016035404", name: "Bombón Savoy Toronto (Bolsa 36u)", priceUSD: 5.80, costUSD: 4.50, stock: 12, category: "Dulces", brand: "Nestlé Savoy", imgUrl: "https://images.unsplash.com/photo-1544025162-d76694265947?w=500&auto=format&fit=crop&q=60", description: "Avellana tostada cubierta de chocolate." },
-  { id: "starter_7591005001229", barcode: "7591005001229", name: "Queso Fundido Rikesa Cheddar (300g)", priceUSD: 2.60, costUSD: 2.00, stock: 18, category: "Alimentos", brand: "Alimentos Polar", imgUrl: "https://images.unsplash.com/photo-1552767059-ce182ead6c1b?w=500&auto=format&fit=crop&q=60", description: "Queso fundido para untar tipo cheddar." },
-  { id: "starter_7591041000675", barcode: "7591041000675", name: "Queso Fundido Cheez Whiz (300g)", priceUSD: 3.20, costUSD: 2.50, stock: 16, category: "Alimentos", brand: "Kraft", imgUrl: "https://images.unsplash.com/photo-1586190848861-99aa4a171e90?w=500&auto=format&fit=crop&q=60", description: "Salsa de queso fundido para untar." },
-  { id: "starter_7591005002042", barcode: "7591005002042", name: "Toddy Chocolate en Polvo (400g)", priceUSD: 3.90, costUSD: 3.00, stock: 15, category: "Bebidas", brand: "Alimentos Polar", imgUrl: "https://images.unsplash.com/photo-1544787219-7f47ccb76574?w=500&auto=format&fit=crop&q=60", description: "Bebida chocolatada en polvo tradicional." },
-  { id: "starter_7591018000547", barcode: "7591018000547", name: "Salsa de Tomate Pampero (397g)", priceUSD: 1.50, costUSD: 1.10, stock: 24, category: "Alimentos", brand: "Pampero", imgUrl: "https://images.unsplash.com/photo-1595855759920-86582396756a?w=500&auto=format&fit=crop&q=60", description: "Ketchup salsa de tomate tradicional." },
-  { id: "starter_7591642000678", barcode: "7591642000678", name: "Arroz Mary Dorado Extra (1kg)", priceUSD: 1.45, costUSD: 1.15, stock: 35, category: "Alimentos", brand: "Alimentos Mary", imgUrl: "https://images.unsplash.com/photo-1586201375761-83865001e31c?w=500&auto=format&fit=crop&q=60", description: "Arroz blanco de grano largo seleccionado." },
-  { id: "starter_7591024001019", barcode: "7591024001019", name: "Café Molido Fama de América (250g)", priceUSD: 2.40, costUSD: 1.90, stock: 25, category: "Alimentos", brand: "Fama de América", imgUrl: "https://images.unsplash.com/photo-1509042239860-f550ce710b93?w=500&auto=format&fit=crop&q=60", description: "Café tostado y molido gourmet aroma intenso." },
-  { id: "starter_7591006001044", barcode: "7591006001044", name: "Pasta Primor Spaghetti (1kg)", priceUSD: 1.60, costUSD: 1.20, stock: 30, category: "Alimentos", brand: "Alimentos Polar", imgUrl: "https://images.unsplash.com/photo-1612966608997-30d211b2e1c4?w=500&auto=format&fit=crop&q=60", description: "Pasta larga de sémola de trigo duro." },
-  { id: "starter_7591060000120", barcode: "7591060000120", name: "Diablitos Underwood Jamón (115g)", priceUSD: 1.75, costUSD: 1.35, stock: 30, category: "Alimentos", brand: "Diablitos Underwood", imgUrl: "https://images.unsplash.com/photo-1534482421-64566f976cfa?w=500&auto=format&fit=crop&q=60", description: "Pasta de jamón untable para arepas y sándwiches." },
-  { id: "starter_7591021000107", barcode: "7591021000107", name: "Atún Margarita en Aceite (140g)", priceUSD: 1.85, costUSD: 1.45, stock: 25, category: "Alimentos", brand: "Alimentos Polar", imgUrl: "https://images.unsplash.com/photo-1599084993091-1cb5c0721cc6?w=500&auto=format&fit=crop&q=60", description: "Lomitos de atún claro en aceite vegetal." },
-  { id: "starter_759104101405", barcode: "759104101405", name: "Salsa Inglesa Kraft (150ml)", priceUSD: 1.40, costUSD: 1.05, stock: 20, category: "Alimentos", brand: "Kraft", imgUrl: "https://images.unsplash.com/photo-1589135306090-e555e09fbeb6?w=500&auto=format&fit=crop&q=60", description: "Salsa para sazonar carnes y guisos." },
-  { id: "starter_7591005000758", barcode: "7591005000758", name: "Vinagre Blanco Mavesa (1L)", priceUSD: 1.30, costUSD: 0.95, stock: 20, category: "Alimentos", brand: "Alimentos Polar", imgUrl: "https://images.unsplash.com/photo-1563206767-5b18f218e8de?w=500&auto=format&fit=crop&q=60", description: "Vinagre blanco destilado de cocina." },
-  { id: "starter_7591005002905", barcode: "7591005002905", name: "Detergente Polvo Las Llaves (1kg)", priceUSD: 2.50, costUSD: 1.95, stock: 24, category: "Limpieza", brand: "Alimentos Polar", imgUrl: "https://images.unsplash.com/photo-1607834306387-3ec72cc274b7?w=500&auto=format&fit=crop&q=60", description: "Detergente en polvo multiusos para ropa." },
-  { id: "starter_7591005001601", barcode: "7591005001601", name: "Jabón Azul Las Llaves Bebé (250g)", priceUSD: 1.15, costUSD: 0.85, stock: 30, category: "Limpieza", brand: "Alimentos Polar", imgUrl: "https://images.unsplash.com/photo-1600857544200-b2f666a9a2ec?w=500&auto=format&fit=crop&q=60", description: "Jabón en panela azul tradicional para lavar." },
-  { id: "starter_7591142100014", barcode: "7591142100014", name: "Harina de Trigo Robin Hood (1kg)", priceUSD: 1.70, costUSD: 1.30, stock: 25, category: "Alimentos", brand: "Monaca", imgUrl: "https://images.unsplash.com/photo-1509440159596-0249088772ff?w=500&auto=format&fit=crop&q=60", description: "Harina de trigo todo uso leudante." },
-  { id: "starter_7591736000454", barcode: "7591736000454", name: "Suavizante Ensueño Floral (1L)", priceUSD: 2.10, costUSD: 1.60, stock: 18, category: "Limpieza", brand: "Corimon", imgUrl: "https://images.unsplash.com/photo-1585130401366-fe05a8d813c4?w=500&auto=format&fit=crop&q=60", description: "Suavizante de telas con aroma floral duradero." }
-];
+// Catálogo indexado por código de barras de ultra-alta velocidad (Más de 900 productos venezolanos)
+export const VENEZUELAN_PRODUCTS_CATALOG: Record<
+  string,
+  { name: string; imgUrl: string; category: string; brand: string; priceUSD?: number; costUSD?: number }
+> = Object.fromEntries(
+  Object.entries(VENEZUELAN_BARCODES_MASTER).map(([code, p]) => [
+    code,
+    {
+      name: p.name,
+      imgUrl: p.imgUrl,
+      category: p.category,
+      brand: p.brand,
+      priceUSD: p.priceUSD,
+      costUSD: p.costUSD
+    }
+  ])
+);
+
+// Kit de inicio de inventario enriquecido (+65 productos icónicos de rotación garantizada)
+export const STARTER_VENEZUELAN_PRODUCTS: StarterProductItem[] = TOP_VENEZUELA_STARTER_KIT.map((p, idx) => ({
+  id: `starter_${p.barcode}_${idx}`,
+  barcode: p.barcode,
+  name: p.name,
+  priceUSD: p.priceUSD,
+  costUSD: p.costUSD,
+  stock: p.stock || 30,
+  category: p.category,
+  brand: p.brand,
+  imgUrl: p.imgUrl,
+  description: p.description || `${p.name} - ${p.brand}`
+}));

@@ -34,12 +34,18 @@ export function useP2PTransfer() {
       return false;
     }
 
-    // Find recipient by phone or name (case insensitive)
-    const recipient = db.customers?.find(
-      (c: any) =>
-        c.phone === cleanQuery ||
-        c.name?.toLowerCase().includes(cleanQuery)
-    );
+    // Find recipient by exact phone, ID, email, or exact full name (case-insensitive)
+    const normalizedDigits = cleanQuery.replace(/[^0-9]/g, "");
+    const recipient = db.customers?.find((c: any) => {
+      const custDigits = (c.phone || "").replace(/[^0-9]/g, "");
+      const exactPhone =
+        c.phone?.toLowerCase() === cleanQuery ||
+        (normalizedDigits.length >= 10 && custDigits.endsWith(normalizedDigits.slice(-10)));
+      const exactId = c.id?.toLowerCase() === cleanQuery;
+      const exactEmail = c.email?.toLowerCase() === cleanQuery;
+      const exactName = c.name?.trim().toLowerCase() === cleanQuery;
+      return exactPhone || exactId || exactEmail || exactName;
+    });
 
     if (!recipient) {
       showToast("Destinatario no encontrado. Verifica los datos.", "error");

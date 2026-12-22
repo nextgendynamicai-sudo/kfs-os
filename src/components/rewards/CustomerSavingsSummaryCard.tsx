@@ -3,6 +3,8 @@
 import React from "react";
 import { TrendingUp, PiggyBank, Award, Store, Sparkles, ArrowRight } from "lucide-react";
 
+import { DEFAULT_BCV_USD_RATE } from "../../config/rates";
+
 interface CustomerSavingsSummaryCardProps {
   totalSavedUSD?: number;
   kPointsEarned?: number;
@@ -16,7 +18,7 @@ export const CustomerSavingsSummaryCard: React.FC<CustomerSavingsSummaryCardProp
   totalSavedUSD = 18.40,
   kPointsEarned = 350,
   merchantsVisited = 4,
-  bcvRate = 36.45,
+  bcvRate = DEFAULT_BCV_USD_RATE,
   className = "",
   onExploreMerchants
 }) => {

@@ -7,6 +7,7 @@ import { UIProvider } from "../context/UIContext";
 import { PresetProvider } from "../context/PresetContext";
 import { ErrorBoundary } from "../components/ErrorBoundary";
 import { PwaUpdater } from "../components/PwaUpdater";
+import { GlobalShellOverlays } from "../components/GlobalShellOverlays";
 import "../lib/safeDOM";
 
 const jakartaSans = Plus_Jakarta_Sans({
@@ -24,8 +25,8 @@ export const viewport: Viewport = {
   themeColor: "#0ea5e9",
   width: "device-width",
   initialScale: 1,
-  maximumScale: 1,
-  userScalable: false,
+  maximumScale: 5,
+  userScalable: true,
   viewportFit: "cover",
 };
 
@@ -127,6 +128,7 @@ export default function RootLayout({
             <KFSProvider>
               <PresetProvider>
                 <PwaUpdater />
+                <GlobalShellOverlays />
                 {children}
               </PresetProvider>
             </KFSProvider>

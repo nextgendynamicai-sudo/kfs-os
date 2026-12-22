@@ -13,7 +13,7 @@ import { useKFS } from "../context/KFSContext";
 
 export function UniversalWalletWidget({ currentUser, formatUSD, children }: UniversalWalletWidgetProps) {
   const { rates } = (useKFS() || {}) as any;
-  const bcvUsd = rates?.USD || 36.45;
+  const bcvUsd = rates?.USD || 745.64;
   const [timeLeftStr, setTimeLeftStr] = useState<string>("");
   const [isExpired, setIsExpired] = useState<boolean>(false);
 
@@ -95,16 +95,16 @@ export function UniversalWalletWidget({ currentUser, formatUSD, children }: Univ
         </div>
       )}
 
-      {/* Balances Display - Grid 4 Columns */}
-      <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-4">
+      {/* Balances Display - Clean 2x2 Responsive Grid (fits max-w-3xl / max-w-4xl without clipping) */}
+      <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
         
         {/* Saldo Disponible (USD & Bs. BCV) */}
-        <div className="bg-violet-50 border border-violet-100 rounded-2xl p-5 flex flex-col justify-between hover:border-emerald-500/20 transition-all">
-          <div className="flex justify-between items-start">
-            <p className="text-[10px] font-black uppercase tracking-widest text-slate-500 flex items-center gap-1">
-              <DollarSign size={10} className="text-emerald-500" /> Saldo Disponible (USD)
+        <div className="bg-violet-50 border border-violet-100 rounded-2xl p-4 sm:p-5 flex flex-col justify-between hover:border-emerald-500/20 transition-all overflow-hidden">
+          <div className="flex justify-between items-start gap-2">
+            <p className="text-[10px] font-black uppercase tracking-wider text-slate-500 flex items-center gap-1 leading-tight min-w-0">
+              <DollarSign size={10} className="text-emerald-500 shrink-0" /> <span>Saldo Disponible (USD)</span>
             </p>
-            <div className="w-8 h-8 rounded-full bg-emerald-500/10 flex items-center justify-center text-emerald-500 text-sm font-bold">
+            <div className="w-7 h-7 rounded-full bg-emerald-500/10 flex items-center justify-center text-emerald-500 text-xs font-bold shrink-0">
               $
             </div>
           </div>
@@ -117,12 +117,12 @@ export function UniversalWalletWidget({ currentUser, formatUSD, children }: Univ
         </div>
 
         {/* Axis Cash (Dinero Pro) */}
-        <div className="bg-violet-50 border border-violet-100 rounded-2xl p-5 flex flex-col justify-between hover:border-[#3B82F6]/20 transition-all relative overflow-hidden">
-          <div className="flex justify-between items-start">
-            <p className="text-[10px] font-black uppercase tracking-widest text-slate-500 flex items-center gap-1">
-              <CircleDollarSign size={10} className="text-[#3B82F6]" /> Saldo Axis Cash
+        <div className="bg-violet-50 border border-violet-100 rounded-2xl p-4 sm:p-5 flex flex-col justify-between hover:border-[#3B82F6]/20 transition-all relative overflow-hidden">
+          <div className="flex justify-between items-start gap-2">
+            <p className="text-[10px] font-black uppercase tracking-wider text-slate-500 flex items-center gap-1 leading-tight min-w-0">
+              <CircleDollarSign size={10} className="text-[#3B82F6] shrink-0" /> <span>Saldo Axis Cash</span>
             </p>
-            <div className="w-8 h-8 rounded-full bg-[#3B82F6]/10 flex items-center justify-center text-[#3B82F6] text-sm font-bold">
+            <div className="w-7 h-7 rounded-full bg-[#3B82F6]/10 flex items-center justify-center text-[#3B82F6] text-xs font-bold shrink-0">
               AC
             </div>
           </div>
@@ -133,12 +133,12 @@ export function UniversalWalletWidget({ currentUser, formatUSD, children }: Univ
         </div>
 
         {/* Axis Points */}
-        <div className="bg-violet-50 border border-violet-100 rounded-2xl p-5 flex flex-col justify-between hover:border-[#8B5CF6]/20 transition-all">
-          <div className="flex justify-between items-start">
-            <p className="text-[10px] font-black uppercase tracking-widest text-slate-500 flex items-center gap-1">
-              <Gift size={10} className="text-[#8B5CF6]" /> Puntos Acumulados
+        <div className="bg-violet-50 border border-violet-100 rounded-2xl p-4 sm:p-5 flex flex-col justify-between hover:border-[#8B5CF6]/20 transition-all overflow-hidden">
+          <div className="flex justify-between items-start gap-2">
+            <p className="text-[10px] font-black uppercase tracking-wider text-slate-500 flex items-center gap-1 leading-tight min-w-0">
+              <Gift size={10} className="text-[#8B5CF6] shrink-0" /> <span>Puntos Acumulados</span>
             </p>
-            <div className="w-8 h-8 rounded-full bg-[#8B5CF6]/10 flex items-center justify-center text-[#8B5CF6] text-xs font-bold">
+            <div className="w-7 h-7 rounded-full bg-[#8B5CF6]/10 flex items-center justify-center text-[#8B5CF6] text-[11px] font-bold shrink-0">
               AP
             </div>
           </div>
@@ -153,12 +153,12 @@ export function UniversalWalletWidget({ currentUser, formatUSD, children }: Univ
         </div>
 
         {/* Axis Bonus */}
-        <div className="bg-violet-50 border border-violet-100 rounded-2xl p-5 flex flex-col justify-between hover:border-[#F59E0B]/20 transition-all">
-          <div className="flex justify-between items-start">
-            <p className="text-[10px] font-black uppercase tracking-widest text-slate-500 flex items-center gap-1">
-              <Zap size={10} className="text-[#F59E0B]" /> Puntos de Regalo
+        <div className="bg-violet-50 border border-violet-100 rounded-2xl p-4 sm:p-5 flex flex-col justify-between hover:border-[#F59E0B]/20 transition-all overflow-hidden">
+          <div className="flex justify-between items-start gap-2">
+            <p className="text-[10px] font-black uppercase tracking-wider text-slate-500 flex items-center gap-1 leading-tight min-w-0">
+              <Zap size={10} className="text-[#F59E0B] shrink-0" /> <span>Puntos de Regalo</span>
             </p>
-            <div className="w-8 h-8 rounded-full bg-[#F59E0B]/10 flex items-center justify-center text-[#F59E0B] text-xs font-bold">
+            <div className="w-7 h-7 rounded-full bg-[#F59E0B]/10 flex items-center justify-center text-[#F59E0B] text-[11px] font-bold shrink-0">
               AB
             </div>
           </div>

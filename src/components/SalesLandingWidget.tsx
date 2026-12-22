@@ -51,8 +51,8 @@ export function SalesLandingWidget() {
         <div className="bg-violet-900/30 border border-violet-800/60 p-4 rounded-2xl flex items-center gap-3 self-stretch md:self-auto shrink-0 backdrop-blur-md">
           <Cpu className="text-violet-400 animate-pulse" size={28} />
           <div>
-            <span className="text-[9px] text-slate-500 uppercase font-black block">Plataforma</span>
-            <span className="text-xs font-bold text-violet-300">Monopoly Network</span>
+            <span className="text-[10px] text-slate-400 uppercase font-black block">Plataforma</span>
+            <span className="text-xs font-bold text-violet-300">Axis Nitro OS</span>
           </div>
         </div>
       </div>
@@ -139,8 +139,8 @@ export function SalesLandingWidget() {
               color: "text-orange-400 bg-orange-950/40 border-orange-900/30"
             },
             { 
-              title: "Oracle AI", 
-              desc: "Asistente inteligente Gemini Flash. Avisa sobre rotación lenta, stock bajo y optimiza copys de marketing.",
+              title: "Oracle AI (Próximamente)", 
+              desc: "Próximamente · Roadmap Fase 2: Copiloto inteligente para rotación de stock y copys de marketing.",
               icon: Sparkles,
               color: "text-pink-400 bg-pink-950/40 border-pink-900/30"
             },
@@ -180,7 +180,7 @@ export function SalesLandingWidget() {
           {[
             { 
               role: "🏢 A. Dueño (Operator)", 
-              details: "Gestiona inventario, crea cajeros, liquida nóminas, customiza su tienda web y consulta a Oracle AI consejos financieros."
+              details: "Gestiona inventario, crea cajeros, liquida nóminas, personaliza su tienda web y controla cierres Z en vivo."
             },
             { 
               role: "💳 B. Cajero (Vendedor)", 
@@ -192,7 +192,7 @@ export function SalesLandingWidget() {
             },
             { 
               role: "🏷️ D. Promotora (Growth)", 
-              details: "Recluta nuevos comercios, registra candidatos desde el Hiring Board y gana comisiones de $32.50 USD por instalación."
+              details: "Afilia nuevos comercios, registra talento en la Bolsa de Empleo y gana el 50% de cada membresía mensual ($15 USD en plan $30 · $10 USD en plan $20) + 20% de regalías recurrentes."
             },
             { 
               role: "🛵 E. Repartidor (Rider)", 
@@ -215,9 +215,9 @@ export function SalesLandingWidget() {
       <div className="space-y-6">
         <div>
           <h2 className="text-xl md:text-2xl font-black uppercase tracking-wider text-violet-400">
-            📊 Comparación de Planes de Licencia
+            📊 Comparación de Oferta Exclusiva Mensual
           </h2>
-          <p className="text-xs text-slate-400 mt-1">Métricas de licenciamiento tradicional antes de las ofertas especiales.</p>
+          <p className="text-xs text-slate-400 mt-1">Sin costos ocultos de instalación: elige todo el ecosistema o modalidad solo digital.</p>
         </div>
 
         <div className="overflow-x-auto rounded-2xl border border-violet-900/30 bg-slate-950">
@@ -225,41 +225,35 @@ export function SalesLandingWidget() {
             <thead className="bg-violet-950/60 text-violet-300 uppercase text-[10px] font-black tracking-wider border-b border-violet-900/30">
               <tr>
                 <th className="py-4 px-4">Módulo</th>
-                <th className="py-4 px-4 text-emerald-400">🟢 Flow Velocity (3%)</th>
-                <th className="py-4 px-4 text-blue-400">🔵 Flow Matrix AI (5% + $3/m)</th>
-                <th className="py-4 px-4 text-fuchsia-400">🟣 Flow Monopoly OS (10% + $6/m)</th>
+                <th className="py-4 px-4 text-amber-400">🔥 Oferta Exclusiva Todo Incluido ($30 USD/mes · 5% → 3%)</th>
+                <th className="py-4 px-4 text-violet-300">🌐 Oferta Exclusiva Solo Digital ($20 USD/mes · 5% → 3%)</th>
               </tr>
             </thead>
             <tbody className="divide-y divide-violet-900/20 text-slate-300 font-medium">
               <tr>
-                <td className="py-3 px-4 font-bold text-white">Axis POS Cajas</td>
-                <td className="py-3 px-4">1 Caja Activa</td>
-                <td className="py-3 px-4">Hasta 3 Cajas</td>
-                <td className="py-3 px-4">Cajas Ilimitadas</td>
+                <td className="py-3 px-4 font-bold text-white">Axis Nitro POS Físico</td>
+                <td className="py-3 px-4 text-emerald-400">Incluido (Multimoneda BCV + Modo Offline + Cierres Z)</td>
+                <td className="py-3 px-4 text-slate-500">No aplica (Negocios sin caja física)</td>
               </tr>
               <tr>
-                <td className="py-3 px-4 font-bold text-white">Vitrina Web</td>
-                <td className="py-3 px-4">Catálogo Estándar</td>
-                <td className="py-3 px-4">E-Commerce Premium</td>
-                <td className="py-3 px-4">Multi-franquicia / Marca blanca</td>
+                <td className="py-3 px-4 font-bold text-white">Vitrina Web Nitro Market</td>
+                <td className="py-3 px-4">Tienda Propia /nitro/[slug] + Catálogo VE (+900 items)</td>
+                <td className="py-3 px-4">Tienda Propia /nitro/[slug] + QR Oficial & Fidelización</td>
               </tr>
               <tr>
-                <td className="py-3 px-4 font-bold text-white">Conciliación SMS</td>
-                <td className="py-3 px-4">Manual</td>
-                <td className="py-3 px-4">Automatizada</td>
-                <td className="py-3 px-4">Autónoma completa + Webhooks</td>
+                <td className="py-3 px-4 font-bold text-white">Conciliación SMS & Pagos</td>
+                <td className="py-3 px-4">Incluida (Pago Móvil, Divisas, Mixto, Vales QR)</td>
+                <td className="py-3 px-4">Incluida para Pedidos Online y Axis Points</td>
               </tr>
               <tr>
-                <td className="py-3 px-4 font-bold text-white">Sincro-Shield SENIAT</td>
-                <td className="py-3 px-4">No Disponible</td>
-                <td className="py-3 px-4">Opcional ($)</td>
-                <td className="py-3 px-4">Incluido Plug & Play</td>
+                <td className="py-3 px-4 font-bold text-white">Delivery Directo & SENIAT</td>
+                <td className="py-3 px-4">Nitro Squad GPS + Sincro-Shield Fiscal Incluidos</td>
+                <td className="py-3 px-4">Despacho Digital / Enlaces WhatsApp Directos</td>
               </tr>
               <tr>
-                <td className="py-3 px-4 font-bold text-white">Oracle AI Insights</td>
-                <td className="py-3 px-4">No Disponible</td>
-                <td className="py-3 px-4">Alertas de Stock y Copys</td>
-                <td className="py-3 px-4">Recomendaciones Financieras y Precios</td>
+                <td className="py-3 px-4 font-bold text-white">Suite Marketing & IA</td>
+                <td className="py-3 px-4 text-amber-300">Próximamente (Roadmap Fase 2)</td>
+                <td className="py-3 px-4 text-amber-300">Próximamente (Roadmap Fase 2)</td>
               </tr>
             </tbody>
           </table>
@@ -269,65 +263,65 @@ export function SalesLandingWidget() {
       {/* Sección 5: Ofertas Especiales & CTAs */}
       <div className="bg-gradient-to-br from-violet-950/60 to-fuchsia-950/40 rounded-3xl border-2 border-violet-700/60 p-6 md:p-8 space-y-8 relative overflow-hidden">
         <div className="absolute top-0 right-0 bg-gradient-to-l from-amber-500 to-orange-500 text-slate-950 text-[10px] font-black uppercase tracking-widest px-4 py-1.5 rounded-bl-2xl shadow-lg">
-          🔥 Oferta Pionera Limitada
+          🔥 Oferta Exclusiva Oficial
         </div>
 
         <div className="text-center space-y-3 max-w-2xl mx-auto">
           <h2 className="text-2xl md:text-4xl font-black tracking-tight text-white uppercase">
-            🎁 Planes Especiales de Lanzamiento
+            🎁 Oferta Exclusiva Mensual
           </h2>
           <p className="text-xs text-slate-300">
-            Escoge entre probar el sistema completo sin riesgos o asegurar una tarifa de por vida exclusiva para fundadores.
+            Todo el poder de Axis Nitro OS por solo $30 USD mensuales, o $20 USD mensuales si tu operación es 100% digital.
           </p>
         </div>
 
         <div className="grid grid-cols-1 md:grid-cols-2 gap-8 pt-4">
           
-          {/* Oferta 1: Demo 1 Mes */}
-          <div className="bg-slate-950/80 border border-violet-800/40 rounded-2xl p-6 flex flex-col justify-between space-y-6 hover:border-violet-600 transition-all">
+          {/* Oferta 1: Todo Incluido $30/mes */}
+          <div className="bg-slate-950/80 border-2 border-amber-500/60 rounded-2xl p-6 flex flex-col justify-between space-y-6 hover:border-amber-400 transition-all relative">
             <div className="space-y-4">
-              <div className="inline-block bg-violet-900/60 text-violet-300 text-[10px] font-black uppercase tracking-widest px-3 py-1 rounded-full border border-violet-800">
-                PROBAR SIN RIESGOS
+              <div className="inline-block bg-amber-900/60 text-amber-300 text-[10px] font-black uppercase tracking-widest px-3 py-1 rounded-full border border-amber-800">
+                🔥 OFERTA EXCLUSIVA · TODO INCLUIDO
               </div>
-              <h3 className="text-xl font-bold text-white">Demo Monopoly OS - 1 Mes</h3>
+              <h3 className="text-xl font-bold text-white">Plan Ecosistema Completo</h3>
               <p className="text-xs text-slate-400 leading-relaxed">
-                Prueba el sistema operativo empresarial completo (**Flow Monopoly OS**) durante un mes. Accede a cajas ilimitadas, conciliación de pagos SMS, telemetría AI de precios y proxy fiscal sin ataduras de permanencia.
+                Incluye <strong>todo sin restricciones</strong>: Caja Registradora POS Físico Offline/Online BCV, Tienda Web Nitro Market, Catálogo Venezolano (+900 códigos), Delivery Directo GPS, Cierres X/Z, Proxy Fiscal SENIAT y Fidelización Axis Points (peaje <strong>5% reducible a 3%</strong>).
               </p>
               <div className="pt-2">
-                <span className="text-4xl font-black text-white">$100 USD</span>
-                <span className="text-xs text-slate-400 block mt-1">Pago único · Incluye todo lo de Monopoly OS</span>
+                <span className="text-4xl font-black text-amber-400">$30 USD</span>
+                <span className="text-xs text-amber-300 block mt-1">por mes · Todo incluido · Garantía 7 días</span>
               </div>
             </div>
             
             <button
-              onClick={() => handleAction("demo")}
-              className="w-full py-4 bg-violet-600 hover:bg-violet-700 text-white font-black text-sm rounded-xl cursor-pointer hover:scale-[1.02] active:scale-95 transition-transform border-none shadow-lg shadow-violet-600/30 flex items-center justify-center gap-2"
+              onClick={() => handleAction("full")}
+              className="w-full py-4 bg-gradient-to-r from-amber-500 to-orange-600 hover:from-amber-600 hover:to-orange-700 text-slate-950 font-black text-sm rounded-xl cursor-pointer hover:scale-[1.02] active:scale-95 transition-transform border-none shadow-lg shadow-orange-500/20 flex items-center justify-center gap-2"
             >
-              Comenzar con $100 Demo 1 Mes
+              Activar Todo Incluido ($30/mes)
             </button>
           </div>
 
-          {/* Oferta 2: Tarifa Pionera */}
-          <div className="bg-slate-950/80 border border-amber-800/40 rounded-2xl p-6 flex flex-col justify-between space-y-6 hover:border-amber-600 transition-all relative">
+          {/* Oferta 2: Solo Digital $20/mes */}
+          <div className="bg-slate-950/80 border border-violet-700/50 rounded-2xl p-6 flex flex-col justify-between space-y-6 hover:border-violet-500 transition-all">
             <div className="space-y-4">
-              <div className="inline-block bg-amber-900/60 text-amber-300 text-[10px] font-black uppercase tracking-widest px-3 py-1 rounded-full border border-amber-800">
-                TASA FUNDADOR DE POR VIDA
+              <div className="inline-block bg-violet-900/60 text-violet-300 text-[10px] font-black uppercase tracking-widest px-3 py-1 rounded-full border border-violet-800">
+                🌐 OFERTA EXCLUSIVA · SOLO DIGITAL
               </div>
-              <h3 className="text-xl font-bold text-white">Tarifa Especial Fundadores</h3>
+              <h3 className="text-xl font-bold text-white">Plan Comercio Solo Digital</h3>
               <p className="text-xs text-slate-400 leading-relaxed">
-                Forma parte de los primeros **100 clientes** de la red y congela una tarifa transaccional hiperbaja para siempre. Conéctate al POS, lanza tu e-commerce y olvídate de comisiones de dos dígitos.
+                Ideal para tiendas online, marcas por Instagram/WhatsApp, creadores y servicios sin mostrador físico. Incluye Vitrina Digital Nitro Market, Carrito BCV en vivo, Fidelización Axis Points, Tarjeta QR/NFC y CRM de clientes.
               </p>
               <div className="pt-2">
-                <span className="text-4xl font-black text-amber-400">2% + $30 USD</span>
-                <span className="text-xs text-slate-400 block mt-1">De facturación + Pago único de instalación/activación</span>
+                <span className="text-4xl font-black text-white">$20 USD</span>
+                <span className="text-xs text-violet-300 block mt-1">por mes · Modalidad 100% Digital · Garantía 7 días</span>
               </div>
             </div>
             
             <button
-              onClick={() => handleAction("pionero")}
-              className="w-full py-4 bg-gradient-to-r from-amber-500 to-orange-600 hover:from-amber-600 hover:to-orange-700 text-slate-950 font-black text-sm rounded-xl cursor-pointer hover:scale-[1.02] active:scale-95 transition-transform border-none shadow-lg shadow-orange-500/20 flex items-center justify-center gap-2"
+              onClick={() => handleAction("digital")}
+              className="w-full py-4 bg-violet-600 hover:bg-violet-700 text-white font-black text-sm rounded-xl cursor-pointer hover:scale-[1.02] active:scale-95 transition-transform border-none shadow-lg shadow-violet-600/30 flex items-center justify-center gap-2"
             >
-              Comenzar con 2% + $30 de Instalación
+              Activar Solo Digital ($20/mes)
             </button>
           </div>
 
@@ -337,12 +331,12 @@ export function SalesLandingWidget() {
         {selectedOffer && !isModalOpen && (
           <div className="bg-white/5 border border-white/10 rounded-2xl p-5 text-center space-y-2 animate-fade-in">
             <p className="text-xs font-bold text-violet-300">
-              {selectedOffer === "demo" 
-                ? "🎁 Licencia de Prueba de Monopoly OS ($100)"
-                : "⚡ Tarifa Pionera de Comisión Red (2% + $30)"}
+              {selectedOffer === "digital" || selectedOffer === "demo"
+                ? "🌐 Oferta Exclusiva Solo Digital ($20 USD/mes)"
+                : "🔥 Oferta Exclusiva Todo Incluido ($30 USD/mes)"}
             </p>
             <p className="text-[10px] text-slate-400">
-              Para formalizar la carga fiscal de tu nodo comercial, coordina el envío de los fondos con tu promotora autorizada o recarga el balance desde la consola principal.
+              Para formalizar la activación de tu nodo comercial, coordina con tu promotora autorizada o activa tu cuenta directamente en línea.
             </p>
           </div>
         )}

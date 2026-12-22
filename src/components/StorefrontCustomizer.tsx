@@ -19,7 +19,7 @@ export const StorefrontCustomizer = ({ client, updateStoreSettings }: { client: 
     profilePicUrl: "",
     coverPhotoUrl: "",
     bioText: "",
-    themeColor: "#C5A184",
+    themeColor: "#7C3AED",
     typography: "font-sans",
     layoutType: "grid",
     deliveryAddress: "",
@@ -152,7 +152,7 @@ export const StorefrontCustomizer = ({ client, updateStoreSettings }: { client: 
               </label>
               <div className="flex-grow">
                 <p className="text-xs font-bold text-violet-900">Subir desde Galería</p>
-                <p className="text-[9px] text-gray-400 mt-0.5 leading-normal">Se guardará directamente en tu base de datos {KFS_BRAND.productAcronym}.</p>
+                <p className="text-[10px] text-gray-500 mt-0.5 leading-normal">Se guardará directamente en tu base de datos {KFS_BRAND.productAcronym}.</p>
               </div>
             </div>
           </div>
@@ -170,7 +170,7 @@ export const StorefrontCustomizer = ({ client, updateStoreSettings }: { client: 
               </label>
               <div className="flex-grow">
                 <p className="text-xs font-bold text-violet-900">Subir desde Galería</p>
-                <p className="text-[9px] text-gray-400 mt-0.5 leading-normal">Banner panorámico para tu tienda virtual.</p>
+                <p className="text-[10px] text-gray-500 mt-0.5 leading-normal">Banner panorámico para tu tienda virtual.</p>
               </div>
             </div>
           </div>
@@ -193,7 +193,7 @@ export const StorefrontCustomizer = ({ client, updateStoreSettings }: { client: 
             <div className="flex flex-wrap items-center gap-2">
               <input 
                 type="color" 
-                value={settings.themeColor || "#C5A184"} 
+                value={settings.themeColor || "#7C3AED"} 
                 onChange={e => setSettings({ ...settings, themeColor: e.target.value })} 
                 className="h-10 w-10 rounded-full cursor-pointer border-none shadow-sm p-0 overflow-hidden" 
                 title="Elegir color personalizado" 

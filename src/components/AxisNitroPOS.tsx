@@ -42,7 +42,9 @@ export function AxisNitroPOS({ setView: setViewProp, initialMerchantId }: AxisNi
     processPurchase, 
     setView: contextSetView, 
     currentUser, 
-    processBlindCashCount 
+    processBlindCashCount,
+    queryGlobalBarcode,
+    addProduct
   } = useKFS() as any;
 
   const setView = setViewProp || contextSetView;
@@ -93,6 +95,7 @@ export function AxisNitroPOS({ setView: setViewProp, initialMerchantId }: AxisNi
   const [customerPhone, setCustomerPhone] = useState("");
   const [customerName, setCustomerName] = useState("");
   const [paymentReference, setPaymentReference] = useState("");
+  const [posSplitUSD, setPosSplitUSD] = useState("");
 
   // Feature Flags
   const [demoFeatures, setDemoFeatures] = useState({
@@ -248,6 +251,27 @@ export function AxisNitroPOS({ setView: setViewProp, initialMerchantId }: AxisNi
         if (found) {
           addToCart(found);
           showToast(`Escaneado: ${found.name}`, "success");
+        } else if (typeof queryGlobalBarcode === "function") {
+          queryGlobalBarcode(code).then((globalProd: any) => {
+            if (globalProd) {
+              const autoProduct = {
+                id: `prod_${code}_${Date.now()}`,
+                name: globalProd.name,
+                barcode: code,
+                priceUSD: globalProd.priceUSD || 1.99,
+                costUSD: globalProd.costUSD || 1.45,
+                category: globalProd.category || "Alimentos",
+                image: globalProd.imgUrl,
+                stock: 50,
+                clientId: activeMerchantId
+              };
+              if (addProduct) addProduct(autoProduct);
+              addToCart(autoProduct);
+              showToast(`¡Detectado en Catálogo Venezolano! ${globalProd.name}`, "success");
+            } else {
+              showToast(`Código no encontrado: ${code}`, "warning");
+            }
+          });
         } else {
           showToast(`Código no encontrado: ${code}`, "warning");
         }
@@ -267,17 +291,27 @@ export function AxisNitroPOS({ setView: setViewProp, initialMerchantId }: AxisNi
   }, [storeProducts]);
 
   // Financial Calculations
-  const bcvRate = rates?.USD || 36.45;
+  const bcvRate = rates?.USD || 745.64;
   const cartSubtotalUSD = useMemo(() => {
     return cart.reduce((acc, item) => acc + ((item.product.priceUSD || 0) * item.qty), 0);
   }, [cart]);
 
   const ivaUSD = applyIva ? cartSubtotalUSD * 0.16 : 0;
   const isForeign = ['cash_usd', 'cash_eur', 'zinli', 'binance', 'zelle'].includes(paymentMethod);
-  const igtfUSD = isForeign && applyIva ? (cartSubtotalUSD + ivaUSD) * 0.03 : 0;
+  const igtfUSD = isForeign ? (cartSubtotalUSD + ivaUSD) * 0.03 : 0;
 
   const orderGrossUSD = cartSubtotalUSD + ivaUSD + igtfUSD;
-  const maxPointsAllowed = Math.floor((orderGrossUSD * 0.5) / 0.001);
+  const matchedCustomer = useMemo(() => {
+    const clean = customerPhone.replace(/[^0-9]/g, "");
+    if (!clean || clean.length < 7) return null;
+    return (db?.customers || []).find((c: any) => {
+      const cp = String(c.phone || "").replace(/[^0-9]/g, "");
+      return cp && (cp === clean || cp.endsWith(clean.slice(-7)));
+    }) || null;
+  }, [db?.customers, customerPhone]);
+  const customerPointsBalance = Number(matchedCustomer?.k_points_balance || 0);
+  const maxOrderCapPoints = Math.floor((orderGrossUSD * 0.5) / 0.001);
+  const maxPointsAllowed = customerPointsBalance > 0 ? Math.min(customerPointsBalance, maxOrderCapPoints) : 0;
   const effectivePointsToBurn = Math.min(axisPointsToBurn, maxPointsAllowed);
   const pointsDiscountUSD = effectivePointsToBurn * 0.001;
 
@@ -311,22 +345,35 @@ export function AxisNitroPOS({ setView: setViewProp, initialMerchantId }: AxisNi
 
     if (paymentMethod === "vale_credit") {
       if (!customerPhone) {
-        showToast("Ingresa el teléfono o nombre del cliente para registrar el vale/fiado.", "warning");
+        showToast("Ingresa el código del vale o teléfono del cliente para cobrar con Vale.", "warning");
         return;
       }
     }
 
-    // 1. Audio and voice feedback
-    playCashDrawerSound();
-    playSyncChime();
-    announcePaymentVoice(totalDueUSD, paymentMethod === "cash_bs" ? "pago_movil" : "cash_usd");
+    if ((paymentMethod === "pos_integrated" || paymentMethod === "zelle" || paymentMethod === "cash_bs") && (!paymentReference || paymentReference.trim().length < 4)) {
+      showToast("Ingresa el número de lote o referencia del pago (mínimo 4 dígitos).", "warning");
+      return;
+    }
 
-    // 2. Build multi-item cart payload
+    if (paymentMethod === "split_currency") {
+      const usdPart = parseFloat(posSplitUSD) || 0;
+      if (usdPart <= 0 || usdPart >= totalDueUSD) {
+        showToast("En Pago Mixto, ingresa un monto en USD mayor a $0 y menor al total.", "warning");
+        return;
+      }
+    }
+
+    // 1. Build multi-item cart payload
+    const splitNote = paymentMethod === "split_currency"
+      ? `MIXTO: $${(parseFloat(posSplitUSD) || 0).toFixed(2)} USD + Bs. ${((totalDueUSD - (parseFloat(posSplitUSD) || 0)) * bcvRate).toFixed(2)} (Ref: ${paymentReference || "EFECTIVO"})`
+      : paymentReference.trim();
+
     const cartPayload = {
-      id: `pos_cart_${Date.now()}`,
+      id: cart.length === 1 ? cart[0].product.id : `pos_cart_${Date.now()}`,
       name: cart.length === 1 ? cart[0].product.name : `Venta Mostrador (${totalItemCount} items)`,
       priceUSD: cartSubtotalUSD,
       clientId: activeMerchantId,
+      paymentReference: splitNote,
       cartItems: cart.map(item => ({
         id: item.product.id,
         name: item.product.name,
@@ -335,7 +382,7 @@ export function AxisNitroPOS({ setView: setViewProp, initialMerchantId }: AxisNi
       }))
     };
 
-    // 3. Process purchase in central ledger
+    // 2. Process purchase in central ledger (NO fake fallback if sale fails!)
     let tx: any = null;
     try {
       tx = processPurchase(
@@ -349,38 +396,32 @@ export function AxisNitroPOS({ setView: setViewProp, initialMerchantId }: AxisNi
       );
     } catch (err: any) {
       console.error("[POS Sale Error]", err);
+      showToast(err?.message || "No se pudo procesar la venta. Verifica el inventario o conexión.", "error");
+      return;
     }
 
-    // Fallback transaction object if needed
     if (!tx) {
-      tx = {
-        id: `pos_tx_${Date.now()}`,
-        receiptNumber: `POS-${Math.floor(100000 + Math.random() * 900000)}`,
-        timestamp: Date.now(),
-        clientName: merchantInfo?.company || currentUser?.company || "Bodegón & Market Gourmet Caracas",
-        productName: cartPayload.name,
-        amountUSD: totalDueUSD,
-        subtotalUSD: cartSubtotalUSD,
-        ivaUSD,
-        igtfUSD,
-        paymentMethod,
-        exchangeRateBCV: bcvRate,
-        date: new Date().toISOString(),
-        status: "APPROVED",
-        cashierName: activeCashier ? activeCashier.name : "Cajero Mostrador",
-        cartItems: cartPayload.cartItems
-      };
-    } else {
-      tx = {
-        ...tx,
-        clientName: merchantInfo?.company || currentUser?.company || "Bodegón & Market Gourmet Caracas",
-        cartItems: cartPayload.cartItems,
-        cashierName: activeCashier ? activeCashier.name : "Cajero Mostrador"
-      };
+      // processPurchase already showed the specific toast (e.g. Producto agotado / Saldo insuficiente)
+      return;
     }
+
+    // 3. Audio and voice feedback on confirmed sale
+    playCashDrawerSound();
+    playSyncChime();
+    announcePaymentVoice(totalDueUSD, paymentMethod === "cash_bs" ? "pago_movil" : "cash_usd");
+
+    tx = {
+      ...tx,
+      paymentReference: splitNote || tx.receiptNumber,
+      clientName: merchantInfo?.company || currentUser?.company || "Comercio Axis Nitro",
+      cartItems: cartPayload.cartItems,
+      cashierName: activeCashier ? activeCashier.name : "Cajero Mostrador"
+    };
 
     // 4. Reset cart & open thermal ticket modal
     clearCart();
+    setPaymentReference("");
+    setPosSplitUSD("");
     setShowMobileCartDrawer(false);
     setActiveReceiptTx(tx);
     showToast(`¡Venta procesada con éxito! Recibo #${tx.receiptNumber || 'POS'}`, "success");
@@ -485,13 +526,14 @@ export function AxisNitroPOS({ setView: setViewProp, initialMerchantId }: AxisNi
 
       {/* ========================================================= */}
       {/* MAIN LAYOUT: CATALOG (LEFT) + CART & PAYMENTS (RIGHT)      */}
+      {/* Dual-Pane active from Counter Tablets (768px / md:)        */}
       {/* ========================================================= */}
-      <main className="max-w-7xl mx-auto px-3 sm:px-6 pt-4 grid grid-cols-1 lg:grid-cols-12 gap-5 items-start">
+      <main className="max-w-7xl mx-auto px-3 sm:px-6 pt-4 grid grid-cols-1 md:grid-cols-12 gap-4 lg:gap-5 items-start">
         
         {/* ======================================================= */}
         {/* LEFT COLUMN: CATALOG SEARCH & PRODUCT GRID              */}
         {/* ======================================================= */}
-        <section className="lg:col-span-7 xl:col-span-8 space-y-4">
+        <section className="md:col-span-7 lg:col-span-7 xl:col-span-8 space-y-4">
           
           {/* Search Bar + Barcode Input */}
           <div className="bg-slate-900/80 backdrop-blur-md p-3 sm:p-4 rounded-2xl border border-violet-900/30 shadow-md space-y-3">
@@ -542,7 +584,7 @@ export function AxisNitroPOS({ setView: setViewProp, initialMerchantId }: AxisNi
           </div>
 
           {/* Product Grid */}
-          <div className="grid grid-cols-2 sm:grid-cols-3 xl:grid-cols-4 gap-2.5 sm:gap-3.5">
+          <div className="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-2 min-[900px]:grid-cols-3 xl:grid-cols-4 gap-2.5 sm:gap-3.5">
             {filteredProducts.map((p: any) => {
               const inCartItem = cartMap.get(getProductKey(p));
               const priceBs = (p.priceUSD || 0) * bcvRate;
@@ -567,21 +609,21 @@ export function AxisNitroPOS({ setView: setViewProp, initialMerchantId }: AxisNi
                   )}
 
                   {/* Image or Icon */}
-                  <div className="w-full h-24 sm:h-28 rounded-xl bg-slate-950 overflow-hidden flex items-center justify-center relative mb-2 border border-white/5">
-                    {p.imgUrl || p.image ? (
+                  <div className="w-full h-24 sm:h-28 rounded-xl bg-white p-1.5 overflow-hidden flex items-center justify-center relative mb-2 border border-white/10">
+                    {p.image || p.imgUrl ? (
                       <img 
-                        src={p.imgUrl || p.image} 
+                        src={p.image || p.imgUrl} 
                         alt={p.name} 
-                        className="w-full h-full object-cover group-hover:scale-105 transition-transform duration-300" 
+                        className="w-full h-full object-contain group-hover:scale-105 transition-transform duration-300" 
                         loading="lazy"
                         onError={(e: any) => {
                           e.target.style.display = 'none';
                         }}
                       />
                     ) : (
-                      <Package size={32} className="text-violet-500/40" />
+                      <Package size={32} className="text-violet-600/60" />
                     )}
-                    <span className="absolute bottom-1 left-1 text-[9px] font-mono px-1.5 py-0.2 rounded bg-black/75 text-slate-400">
+                    <span className="absolute bottom-1 left-1 text-[10px] font-mono px-1.5 py-0.5 rounded bg-slate-950/85 text-white">
                       {p.category || "General"}
                     </span>
                   </div>
@@ -592,7 +634,7 @@ export function AxisNitroPOS({ setView: setViewProp, initialMerchantId }: AxisNi
                       {p.name}
                     </h3>
                     {p.barcode && (
-                      <span className="text-[9px] font-mono text-slate-500 block truncate mt-0.5">
+                      <span className="text-[10px] font-mono text-slate-400 block truncate mt-0.5">
                         {p.barcode}
                       </span>
                     )}
@@ -604,12 +646,12 @@ export function AxisNitroPOS({ setView: setViewProp, initialMerchantId }: AxisNi
                       <span className="text-sm sm:text-base font-black text-emerald-400 block font-mono">
                         {formatUSD(p.priceUSD || 0)}
                       </span>
-                      <span className="text-[10px] font-mono text-slate-400 block font-semibold">
+                      <span className="text-[11px] font-mono text-slate-300 block font-semibold">
                         Bs. {priceBs.toFixed(2)}
                       </span>
                     </div>
 
-                    <span className={`text-[9px] font-mono px-1.5 py-0.5 rounded font-bold ${
+                    <span className={`text-[10px] font-mono px-1.5 py-0.5 rounded font-bold ${
                       hasStock 
                         ? (p.stock && p.stock < 5 ? "bg-amber-950/50 text-amber-400" : "bg-emerald-950/40 text-emerald-400")
                         : "bg-red-950/50 text-red-400"
@@ -676,9 +718,9 @@ export function AxisNitroPOS({ setView: setViewProp, initialMerchantId }: AxisNi
 
         {/* ======================================================= */}
         {/* RIGHT COLUMN: MULTI-ITEM CART & SPEED CHECKOUT          */}
-        {/* (Visible as side panel on desktop, bottom sheet on mobile)*/}
+        {/* (Visible as side panel on tablet >=768px & desktop)     */}
         {/* ======================================================= */}
-        <aside className="hidden lg:block lg:col-span-5 xl:col-span-4 sticky top-20 space-y-4">
+        <aside className="hidden md:block md:col-span-5 lg:col-span-5 xl:col-span-4 sticky top-20 space-y-4">
           <CartPanel 
             cart={cart}
             totalItemCount={totalItemCount}
@@ -704,6 +746,8 @@ export function AxisNitroPOS({ setView: setViewProp, initialMerchantId }: AxisNi
             setCustomerName={setCustomerName}
             paymentReference={paymentReference}
             setPaymentReference={setPaymentReference}
+            posSplitUSD={posSplitUSD}
+            setPosSplitUSD={setPosSplitUSD}
             handlePasteClipboard={handlePasteClipboard}
             updateCartQty={updateCartQty}
             removeFromCart={removeFromCart}
@@ -718,53 +762,53 @@ export function AxisNitroPOS({ setView: setViewProp, initialMerchantId }: AxisNi
       </main>
 
       {/* ========================================================= */}
-      {/* MOBILE STICKY FLOATING CART BAR (Samsung S25 Ultra Optimized) */}
+      {/* BARRA INFERIOR FIJA DE COBRO RÁPIDO (STICKY BOTTOM BAR - <768px Phones) */}
       {/* ========================================================= */}
-      <div className="lg:hidden fixed bottom-3 left-3 right-3 z-30 pointer-events-auto safe-pb pb-[max(0.75rem,env(safe-area-inset-bottom))]">
-        <div className="bg-slate-900/95 backdrop-blur-2xl border border-violet-500/40 rounded-2xl p-3 shadow-[0_10px_35px_rgba(0,0,0,0.7)] flex items-center justify-between gap-3">
-          <div 
-            onClick={() => setShowMobileCartDrawer(true)}
-            className="flex items-center gap-2.5 cursor-pointer flex-1 min-w-0"
-          >
-            <div className="relative p-2.5 rounded-xl bg-violet-600/30 text-violet-300 border border-violet-500/40 shrink-0">
-              <ShoppingCart size={18} />
-              {totalItemCount > 0 && (
-                <span className="absolute -top-1.5 -right-1.5 h-5 w-5 rounded-full bg-emerald-500 text-slate-950 font-black text-[10px] flex items-center justify-center">
+      {totalItemCount > 0 && (
+        <aside 
+          aria-label="Barra de cobro rápido para terminal móvil"
+          className="md:hidden fixed bottom-3 left-3 right-3 z-40 pointer-events-auto safe-pb pb-[max(0.75rem,env(safe-area-inset-bottom))] animate-fade-in"
+        >
+          <div className="bg-slate-900/95 backdrop-blur-2xl border-2 border-emerald-500/60 rounded-2xl p-3.5 shadow-[0_10px_40px_rgba(16,185,129,0.3)] flex items-center justify-between gap-3">
+            <button 
+              type="button"
+              onClick={() => setShowMobileCartDrawer(true)}
+              className="flex items-center gap-3 cursor-pointer flex-1 min-w-0 text-left bg-transparent border-0 p-0"
+              aria-label={`Ver detalles del carrito con ${totalItemCount} productos`}
+            >
+              <div className="relative p-2.5 rounded-xl bg-emerald-500/20 text-emerald-400 border border-emerald-500/40 shrink-0">
+                <ShoppingCart size={20} />
+                <span className="absolute -top-1.5 -right-1.5 h-5 w-5 rounded-full bg-emerald-500 text-slate-950 font-black text-[10px] flex items-center justify-center shadow">
                   {totalItemCount}
                 </span>
-              )}
-            </div>
-
-            <div className="min-w-0">
-              <div className="flex items-center gap-1.5">
-                <span className="text-sm font-black text-white font-mono">{formatUSD(totalDueUSD)}</span>
-                <span className="text-[11px] font-mono text-emerald-400 font-bold">(Bs. {totalDueBs.toFixed(2)})</span>
               </div>
-              <span className="text-[10px] text-slate-400 block truncate">
-                {cart.length === 0 ? "Carrito vacío (toca para ver)" : `${totalItemCount} items • Toca para cobrar`}
-              </span>
-            </div>
-          </div>
 
-          <button
-            type="button"
-            data-testid="mobile-open-cart-btn"
-            disabled={cart.length === 0}
-            onClick={() => {
-              if (cart.length > 0) setShowMobileCartDrawer(true);
-            }}
-            className="px-4 py-2.5 rounded-xl font-black text-xs text-slate-950 bg-gradient-to-r from-emerald-400 to-teal-400 hover:from-emerald-300 hover:to-teal-300 disabled:opacity-40 disabled:cursor-not-allowed shadow-md shadow-emerald-500/25 active:scale-95 transition-all cursor-pointer border border-emerald-300 shrink-0"
-          >
-            Cobrar Caja
-          </button>
-        </div>
-      </div>
+              <div className="min-w-0">
+                <p className="text-[10px] font-black uppercase tracking-wider text-emerald-400">Total a Cobrar ({totalItemCount} items)</p>
+                <div className="flex items-baseline gap-1.5 flex-wrap">
+                  <span className="text-base font-black text-white font-mono">{formatUSD(totalDueUSD)}</span>
+                  <span className="text-xs font-mono text-emerald-400 font-bold">≈ Bs. {totalDueBs.toFixed(2)}</span>
+                </div>
+              </div>
+            </button>
+
+            <button
+              type="button"
+              data-testid="mobile-quick-checkout-btn"
+              onClick={() => setShowMobileCartDrawer(true)}
+              className="px-5 py-3 rounded-xl font-black text-xs uppercase tracking-wider text-slate-950 bg-gradient-to-r from-emerald-400 to-teal-400 hover:from-emerald-300 hover:to-teal-300 shadow-lg shadow-emerald-500/30 active:scale-95 transition-all cursor-pointer border-0 shrink-0 flex items-center gap-1.5"
+            >
+              <span>⚡ Cobrar Ahora</span>
+            </button>
+          </div>
+        </aside>
+      )}
 
       {/* ========================================================= */}
-      {/* MOBILE FULL DRAWER MODAL FOR CART (Samsung S25 Ultra)      */}
+      {/* MOBILE FULL DRAWER MODAL FOR CART (<768px Phones)          */}
       {/* ========================================================= */}
       {showMobileCartDrawer && (
-        <div className="lg:hidden fixed inset-0 z-50 bg-black/80 backdrop-blur-xl flex flex-col justify-end animate-in fade-in duration-200">
+        <div className="md:hidden fixed inset-0 z-50 bg-black/80 backdrop-blur-xl flex flex-col justify-end animate-in fade-in duration-200">
           <div className="bg-slate-900 border-t border-violet-500/40 rounded-t-[2rem] max-h-[90vh] flex flex-col overflow-hidden shadow-2xl safe-pb pb-[max(0.75rem,env(safe-area-inset-bottom))]">
             {/* Drawer Header */}
             <div className="p-4 border-b border-white/10 flex items-center justify-between">
@@ -808,6 +852,8 @@ export function AxisNitroPOS({ setView: setViewProp, initialMerchantId }: AxisNi
                 setCustomerName={setCustomerName}
                 paymentReference={paymentReference}
                 setPaymentReference={setPaymentReference}
+                posSplitUSD={posSplitUSD}
+                setPosSplitUSD={setPosSplitUSD}
                 handlePasteClipboard={handlePasteClipboard}
                 updateCartQty={updateCartQty}
                 removeFromCart={removeFromCart}
@@ -888,6 +934,27 @@ export function AxisNitroPOS({ setView: setViewProp, initialMerchantId }: AxisNi
             if (found) {
               addToCart(found);
               showToast(`Escaneado: ${found.name}`, "success");
+            } else if (typeof queryGlobalBarcode === "function") {
+              queryGlobalBarcode(scannedCodeOrName).then((globalProd: any) => {
+                if (globalProd) {
+                  const autoProduct = {
+                    id: `prod_${scannedCodeOrName}_${Date.now()}`,
+                    name: globalProd.name,
+                    barcode: scannedCodeOrName,
+                    priceUSD: globalProd.priceUSD || 1.99,
+                    costUSD: globalProd.costUSD || 1.45,
+                    category: globalProd.category || "Alimentos",
+                    image: globalProd.imgUrl,
+                    stock: 50,
+                    clientId: activeMerchantId
+                  };
+                  if (addProduct) addProduct(autoProduct);
+                  addToCart(autoProduct);
+                  showToast(`¡Detectado en Catálogo Venezolano! ${globalProd.name}`, "success");
+                } else {
+                  showToast(`Código no coincide con inventario: ${scannedCodeOrName}`, "warning");
+                }
+              });
             } else {
               showToast(`Código no coincide con inventario: ${scannedCodeOrName}`, "warning");
             }
@@ -944,6 +1011,8 @@ interface CartPanelProps {
   setCustomerName: (val: string) => void;
   paymentReference: string;
   setPaymentReference: (val: string) => void;
+  posSplitUSD: string;
+  setPosSplitUSD: (val: string) => void;
   handlePasteClipboard: () => void;
   updateCartQty: (productId: string, delta: number) => void;
   removeFromCart: (productId: string) => void;
@@ -979,6 +1048,8 @@ function CartPanel({
   setCustomerName,
   paymentReference,
   setPaymentReference,
+  posSplitUSD,
+  setPosSplitUSD,
   handlePasteClipboard,
   updateCartQty,
   removeFromCart,
@@ -1023,11 +1094,11 @@ function CartPanel({
           return (
             <div 
               key={item.product.id}
-              className="p-2.5 rounded-xl bg-black/40 border border-white/5 flex items-center justify-between gap-2"
+              className="p-2.5 rounded-xl bg-black/40 border border-white/5 flex flex-col min-[390px]:flex-row min-[390px]:items-center justify-between gap-2"
             >
               <div className="min-w-0 flex-1">
-                <h4 className="text-xs font-bold text-slate-200 truncate">{item.product.name}</h4>
-                <div className="flex items-center gap-2 text-[10px] font-mono text-slate-400 mt-0.5">
+                <h4 className="text-xs font-bold text-slate-200 line-clamp-2 min-[390px]:truncate">{item.product.name}</h4>
+                <div className="flex items-center gap-2 text-[11px] font-mono text-slate-400 mt-0.5">
                   <span>{formatUSD(item.product.priceUSD || 0)} c/u</span>
                   <span>•</span>
                   <span className="text-emerald-400 font-bold">{formatUSD(itemTotal)}</span>
@@ -1035,7 +1106,7 @@ function CartPanel({
               </div>
 
               {/* Quantity Controls (Minimum 44x44px Touch Targets) */}
-              <div className="flex items-center gap-1 shrink-0">
+              <div className="flex items-center justify-end gap-1 shrink-0">
                 <button
                   type="button"
                   onClick={() => updateCartQty(item.product.id, -1)}
@@ -1254,9 +1325,9 @@ function CartPanel({
       {paymentMethod === "cash_bs" && (
         <div className="bg-slate-950/70 border border-violet-800/30 p-3 rounded-2xl space-y-2 animate-fade-in text-xs">
           <div className="text-[11px] font-mono text-slate-300 space-y-0.5">
-            <p>Banco: <strong className="text-white">{merchantInfo?.paymentMethods?.pagoMovil?.bank || "Banesco (0134)"}</strong></p>
-            <p>Teléfono: <strong className="text-white">{merchantInfo?.paymentMethods?.pagoMovil?.phone || "0412-5551234"}</strong></p>
-            <p>RIF: <strong className="text-white">{merchantInfo?.paymentMethods?.pagoMovil?.idCard || "J-408192841"}</strong></p>
+            <p>Banco: <strong className="text-white">{merchantInfo?.paymentMethods?.pagoMovilBank || merchantInfo?.paymentMethods?.pagoMovil?.bank || "Banesco (0134)"}</strong></p>
+            <p>Teléfono: <strong className="text-white">{merchantInfo?.paymentMethods?.pagoMovilPhone || merchantInfo?.paymentMethods?.pagoMovil?.phone || "0412-5551234"}</strong></p>
+            <p>RIF: <strong className="text-white">{merchantInfo?.paymentMethods?.pagoMovilId || merchantInfo?.paymentMethods?.pagoMovil?.idCard || "J-408192841"}</strong></p>
           </div>
 
           <div className="flex items-center gap-1.5 pt-1">
@@ -1276,6 +1347,78 @@ function CartPanel({
               Pegar
             </button>
           </div>
+        </div>
+      )}
+
+      {/* 3. DÉBITO / PUNTO BANCARIO o ZELLE */}
+      {(paymentMethod === "pos_integrated" || paymentMethod === "zelle") && (
+        <div className="bg-slate-950/70 border border-violet-800/30 p-3 rounded-2xl space-y-2 animate-fade-in text-xs">
+          {paymentMethod === "zelle" ? (
+            <p className="text-[11px] font-mono text-slate-300">
+              Zelle Comercio: <strong className="text-white">{merchantInfo?.paymentMethods?.zelle || merchantInfo?.email || "Configurar en Ajustes"}</strong>
+            </p>
+          ) : (
+            <p className="text-[11px] font-mono text-slate-300">
+              Ingresa el Nro. de Lote / Aprobación impreso en el voucher del punto:
+            </p>
+          )}
+          <div className="flex items-center gap-1.5">
+            <input
+              type="text"
+              placeholder={paymentMethod === "zelle" ? "Referencia / Titular Zelle..." : "Nro. Lote / Voucher POS (mín. 4 dígitos)..."}
+              value={paymentReference}
+              onChange={(e) => setPaymentReference(e.target.value)}
+              className="flex-1 bg-black/50 border border-white/10 rounded-xl px-2.5 py-1.5 text-xs font-mono text-white placeholder:text-slate-500 focus:outline-none focus:border-violet-500"
+            />
+            <button
+              type="button"
+              onClick={handlePasteClipboard}
+              className="px-2.5 py-1.5 bg-violet-600 hover:bg-violet-500 text-white rounded-xl text-[10px] font-bold active:scale-95 shrink-0"
+            >
+              Pegar
+            </button>
+          </div>
+        </div>
+      )}
+
+      {/* 4. VALE / CRÉDITO */}
+      {paymentMethod === "vale_credit" && (
+        <div className="bg-amber-950/30 border border-amber-500/30 p-3 rounded-2xl space-y-1.5 animate-fade-in text-xs">
+          <p className="text-[11px] font-bold text-amber-300">
+            🎫 Ingresa el Código del Vale o Teléfono del Cliente en el campo inferior para descontar del saldo autorizado.
+          </p>
+        </div>
+      )}
+
+      {/* 5. PAGO MIXTO (USD + Bs BCV) */}
+      {paymentMethod === "split_currency" && (
+        <div className="bg-indigo-950/40 border border-indigo-500/30 p-3 rounded-2xl space-y-2 animate-fade-in text-xs">
+          <span className="text-[10px] font-black uppercase text-indigo-300 block">
+            🔀 Desglose Pago Mixto (USD + Bs BCV)
+          </span>
+          <div className="flex items-center gap-2">
+            <input
+              type="number"
+              step="0.01"
+              placeholder="Monto recibido en USD ($)"
+              value={posSplitUSD}
+              onChange={(e) => setPosSplitUSD(e.target.value)}
+              className="flex-1 bg-black/50 border border-white/10 rounded-xl px-2.5 py-1.5 text-xs font-mono text-white placeholder:text-slate-500 focus:outline-none focus:border-indigo-400"
+            />
+          </div>
+          <div className="flex justify-between items-center bg-black/40 p-2 rounded-xl border border-white/5 font-mono">
+            <span className="text-[11px] text-slate-300">Restante en Bs (BCV):</span>
+            <span className="text-xs font-black text-emerald-400">
+              Bs. {(Math.max(0, totalDueUSD - (parseFloat(posSplitUSD) || 0)) * bcvRate).toFixed(2)}
+            </span>
+          </div>
+          <input
+            type="text"
+            placeholder="Ref. Pago Móvil del restante (opcional si es efectivo Bs)..."
+            value={paymentReference}
+            onChange={(e) => setPaymentReference(e.target.value)}
+            className="w-full bg-black/50 border border-white/10 rounded-xl px-2.5 py-1.5 text-xs font-mono text-white placeholder:text-slate-500 focus:outline-none focus:border-indigo-400"
+          />
         </div>
       )}
 

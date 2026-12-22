@@ -181,7 +181,7 @@ export const RecruitmentWidget = ({ db, currentUser, formatUSD }: any) => {
               <select
                 value={role}
                 onChange={e => setRole(e.target.value)}
-                className="w-full bg-[#EEF2F5] shadow-[inset_2px_2px_5px_#d1d9e6,inset_-2px_-2px_5px_#ffffff] border-none rounded-xl px-4 py-3 text-sm focus:outline-none focus:ring-2 focus:ring-violet-600 placeholder:text-gray-400"
+                className="w-full bg-slate-50 dark:bg-slate-800/80 border border-slate-200 dark:border-white/10 rounded-xl px-4 py-3 text-sm text-slate-900 dark:text-white focus:outline-none focus:ring-2 focus:ring-violet-500/30 font-semibold"
               >
                 <option value="Cajero">Cajero / Cajera</option>
                 <option value="Vendedor">Vendedor de {KFS_BRAND.modules.marketplace}</option>
@@ -196,7 +196,7 @@ export const RecruitmentWidget = ({ db, currentUser, formatUSD }: any) => {
               <select
                 value={location}
                 onChange={e => setLocation(e.target.value)}
-                className="w-full bg-[#EEF2F5] shadow-[inset_2px_2px_5px_#d1d9e6,inset_-2px_-2px_5px_#ffffff] border-none rounded-xl px-4 py-3 text-sm focus:outline-none focus:ring-2 focus:ring-violet-600 placeholder:text-gray-400"
+                className="w-full bg-slate-50 dark:bg-slate-800/80 border border-slate-200 dark:border-white/10 rounded-xl px-4 py-3 text-sm text-slate-900 dark:text-white focus:outline-none focus:ring-2 focus:ring-violet-500/30 font-semibold"
               >
                 <option value="Caracas - Este">Caracas - Este</option>
                 <option value="Caracas - Oeste">Caracas - Oeste</option>
@@ -212,7 +212,7 @@ export const RecruitmentWidget = ({ db, currentUser, formatUSD }: any) => {
               <select
                 value={experienceYears}
                 onChange={e => setExperienceYears(e.target.value)}
-                className="w-full bg-[#EEF2F5] shadow-[inset_2px_2px_5px_#d1d9e6,inset_-2px_-2px_5px_#ffffff] border-none rounded-xl px-4 py-3 text-sm focus:outline-none focus:ring-2 focus:ring-violet-600 placeholder:text-gray-400"
+                className="w-full bg-slate-50 dark:bg-slate-800/80 border border-slate-200 dark:border-white/10 rounded-xl px-4 py-3 text-sm text-slate-900 dark:text-white focus:outline-none focus:ring-2 focus:ring-violet-500/30 font-semibold"
               >
                 <option value="0-1">Menos de 1 año</option>
                 <option value="1-3">1 a 3 años</option>
@@ -225,7 +225,7 @@ export const RecruitmentWidget = ({ db, currentUser, formatUSD }: any) => {
               <select
                 value={availability}
                 onChange={e => setAvailability(e.target.value)}
-                className="w-full bg-[#EEF2F5] shadow-[inset_2px_2px_5px_#d1d9e6,inset_-2px_-2px_5px_#ffffff] border-none rounded-xl px-4 py-3 text-sm focus:outline-none focus:ring-2 focus:ring-violet-600 placeholder:text-gray-400"
+                className="w-full bg-slate-50 dark:bg-slate-800/80 border border-slate-200 dark:border-white/10 rounded-xl px-4 py-3 text-sm text-slate-900 dark:text-white focus:outline-none focus:ring-2 focus:ring-violet-500/30 font-semibold"
               >
                 <option value="full-time">Tiempo Completo (Full-time)</option>
                 <option value="part-time">Medio Tiempo (Part-time)</option>
@@ -325,7 +325,7 @@ export const RecruitmentWidget = ({ db, currentUser, formatUSD }: any) => {
 
                     <div className="flex flex-wrap gap-1">
                       {cand.skills?.map((s: string) => (
-                        <span key={s} className="text-[9px] font-bold text-gray-500 bg-[#EEF2F5] shadow-[inset_2px_2px_5px_#d1d9e6,inset_-2px_-2px_5px_#ffffff] border-none px-2 py-0.5 rounded-md placeholder:text-gray-400">
+                        <span key={s} className="text-[10px] font-bold text-slate-600 dark:text-slate-300 bg-slate-100 dark:bg-slate-800 border border-slate-200/80 dark:border-white/10 px-2.5 py-0.5 rounded-lg">
                           {s}
                         </span>
                       ))}
@@ -352,10 +352,10 @@ export const RecruitmentWidget = ({ db, currentUser, formatUSD }: any) => {
                           <p>Para desbloquear este candidato, debes realizar un pago móvil de <strong>$10.00 USD</strong> y adjuntar el comprobante.</p>
                         </div>
                         
-                        <div className="bg-white border border-gray-200 p-3 rounded-xl text-[10px] space-y-1 font-mono text-gray-600">
-                          <p><strong className="text-violet-900">Banco:</strong> Banco Nacional de Crédito (BNC)</p>
-                          <p><strong className="text-violet-900">Teléfono:</strong> 0414-0000000</p>
-                          <p><strong className="text-violet-900">Cédula:</strong> V-25.218.648</p>
+                        <div className="bg-white border border-gray-200 p-3 rounded-xl text-[11px] space-y-1 font-mono text-slate-700">
+                          <p><strong className="text-violet-900">Banco:</strong> Banesco (0134)</p>
+                          <p><strong className="text-violet-900">Teléfono:</strong> 0412-2521864</p>
+                          <p><strong className="text-violet-900">RIF:</strong> J-25218648-9</p>
                         </div>
 
                         <div>
@@ -644,7 +644,7 @@ export const RecruitmentWidget = ({ db, currentUser, formatUSD }: any) => {
                 placeholder="Ej: Excelente actitud, muy rápido en el POS y puntual. Altamente recomendado."
                 value={ratingComment}
                 onChange={(e) => setRatingComment(e.target.value)}
-                className="w-full bg-[#EEF2F5] shadow-[inset_2px_2px_5px_#d1d9e6,inset_-2px_-2px_5px_#ffffff] border-none rounded-xl px-4 py-3 text-xs focus:outline-none focus:ring-2 focus:ring-violet-600 text-violet-900 font-bold placeholder:text-gray-400"
+                className="w-full bg-slate-50 dark:bg-slate-800/80 border border-slate-200 dark:border-white/10 rounded-xl px-4 py-3 text-xs focus:outline-none focus:ring-2 focus:ring-violet-500/30 text-slate-900 dark:text-white font-semibold placeholder:text-slate-400"
               />
             </div>
 

@@ -57,12 +57,12 @@ export function FlowExpressCatalog({ currentUser, formatUSD }: FlowExpressCatalo
     },
     {
       id: "prod_dig_4",
-      name: "Modelo IA + Guía de Negocio",
+      name: "Guía Estratégica de E-Commerce BCV",
       priceUSD: 10.00,
       pointsPrice: 10000,
       icon: Star,
       image: "https://images.unsplash.com/photo-1620712943543-bcc4688e7485?auto=format&fit=crop&q=80&w=800",
-      description: "Script generativo de IA para descripciones de tienda e integraciones de API BCV."
+      description: "Manual práctico para optimizar tu catálogo en Nitro Market y maximizar tus ventas con tasa oficial BCV."
     },
     {
       id: "prod_dig_5",
@@ -111,7 +111,6 @@ export function FlowExpressCatalog({ currentUser, formatUSD }: FlowExpressCatalo
     const userKP = currentUser.k_points_balance || 0;
     const userReal = currentUser.real_balance || 0;
 
-    // Convert points to USD equivalent (1000 Axis Points = $1.00)
     const pointsUSDValue = userKP / 1000;
     const totalUserBalanceUSD = userReal + pointsUSDValue;
 
@@ -121,18 +120,13 @@ export function FlowExpressCatalog({ currentUser, formatUSD }: FlowExpressCatalo
       return;
     }
 
-    // Determine how much Axis Points and Real USD to use
-    // We spend as much Axis Points as possible first (since they expire)
     const pointsToUse = Math.min(userKP, product.pointsPrice);
     const usdEquivalentUsed = pointsToUse / 1000;
     const realUSDNeeded = Math.max(0, product.priceUSD - usdEquivalentUsed);
 
-    // Call the split payment processor.
-    // Nitro digital catalog is a virtual Kreatek store, let's use client ID "kfs-express"
     const tx = processSplitPayment("kfs-express", currentUser.phone, product.priceUSD, pointsToUse);
 
     if (tx) {
-      // Award 1% cashback on the real balance portion spent
       if (realUSDNeeded > 0) {
         awardCashback(currentUser.phone, realUSDNeeded);
       }
@@ -147,13 +141,13 @@ export function FlowExpressCatalog({ currentUser, formatUSD }: FlowExpressCatalo
   };
 
   return (
-    <div className="bg-[#EEF2F5] shadow-[10px_10px_20px_#d1d9e6,-10px_-10px_20px_#ffffff] border-none rounded-[2.5rem] p-6 md:p-8 space-y-6">
+    <div className="bg-white dark:bg-slate-900 border border-slate-200/80 dark:border-white/10 shadow-sm rounded-[2.5rem] p-6 md:p-8 space-y-6 transition-colors">
       <div>
-        <h3 className="text-xl font-black text-violet-900 flex items-center gap-2">
-          <ShoppingCart size={24} className="text-violet-600" /> Catálogo {KFS_BRAND.modules.marketplace}
+        <h3 className="text-xl font-black text-slate-900 dark:text-white flex items-center gap-2">
+          <ShoppingCart size={24} className="text-violet-600 dark:text-violet-400" /> Catálogo Digital {KFS_BRAND.modules.marketplace}
         </h3>
-        <p className="text-xs text-gray-500 mt-1">
-          {KFS_BRAND.modules.marketplace} digital nativa {KFS_BRAND.productAcronym}. Canjea tus {KFS_BRAND.economy.currency} acumulados o usa Pago Híbrido.
+        <p className="text-xs text-slate-500 dark:text-slate-400 mt-1">
+          Vitrina de servicios oficiales {KFS_BRAND.productAcronym}. Canjea tus {KFS_BRAND.economy.currency} acumulados o usa Pago Híbrido.
         </p>
       </div>
 
@@ -165,44 +159,43 @@ export function FlowExpressCatalog({ currentUser, formatUSD }: FlowExpressCatalo
           return (
             <div
               key={p.id}
-              className="bg-[#EEF2F5] shadow-[10px_10px_20px_#d1d9e6,-10px_-10px_20px_#ffffff] border-none rounded-3xl overflow-hidden flex flex-col justify-between transition-all group"
+              className="bg-slate-50/70 dark:bg-slate-950/60 border border-slate-200/80 dark:border-white/10 shadow-sm hover:shadow-xl hover:border-violet-300 dark:hover:border-violet-500/40 rounded-3xl overflow-hidden flex flex-col justify-between transition-all group"
             >
               <div>
                 {p.image && (
-                  <div className="h-40 w-full relative overflow-hidden bg-gray-200">
+                  <div className="h-40 w-full relative overflow-hidden bg-slate-200 dark:bg-slate-800">
                     <img src={p.image} alt={p.name} className="w-full h-full object-cover group-hover:scale-105 transition-transform duration-700" />
-                    <div className="absolute top-3 right-3 w-10 h-10 rounded-xl bg-white/80 backdrop-blur-md text-violet-600 flex items-center justify-center shadow-lg border border-white">
+                    <div className="absolute top-3 right-3 w-10 h-10 rounded-xl bg-white/90 dark:bg-slate-900/90 backdrop-blur-md text-violet-600 dark:text-violet-300 flex items-center justify-center shadow-lg border border-white/60 dark:border-white/10">
                       <Icon size={20} />
                     </div>
                   </div>
                 )}
                 <div className="p-6 space-y-3">
-                  <h4 className="font-black text-violet-900 text-lg group-hover:text-violet-600 transition-colors leading-tight">
+                  <h4 className="font-black text-slate-900 dark:text-white text-lg group-hover:text-violet-600 dark:group-hover:text-violet-300 transition-colors leading-tight">
                     {p.name}
                   </h4>
-                  <p className="text-[11px] text-gray-500 font-bold uppercase tracking-wider bg-violet-100 px-3 py-1 rounded-full inline-block shadow-inner">
+                  <p className="text-[11px] text-violet-800 dark:text-violet-200 font-bold uppercase tracking-wider bg-violet-100 dark:bg-violet-500/20 px-3 py-1 rounded-full inline-block border border-violet-200/60 dark:border-violet-500/30">
                     {p.pointsPrice.toLocaleString()} Axis Points / {formatUSD(p.priceUSD)}
                   </p>
-                  <p className="text-sm text-gray-600 leading-relaxed mt-2 line-clamp-3">
+                  <p className="text-sm text-slate-600 dark:text-slate-300 leading-relaxed mt-2 line-clamp-3">
                     {p.description}
                   </p>
                 </div>
               </div>
-              
-              <div className="p-6 pt-0 mt-auto">
 
-              {isOwned ? (
-                <div className="w-full bg-emerald-100 border-none text-emerald-600 font-black text-xs py-3.5 rounded-2xl flex items-center justify-center gap-2 shadow-[inset_2px_2px_5px_#a7f3d0,inset_-2px_-2px_5px_#ffffff]">
-                  <Check size={16} /> Adquirido / Desbloqueado
-                </div>
-              ) : (
-                <button
-                  onClick={() => handlePurchase(p)}
-                  className="w-full bg-violet-600 text-white font-black text-xs py-3.5 rounded-2xl hover:bg-violet-700 hover:scale-[1.02] active:scale-95 transition-all cursor-pointer flex items-center justify-center gap-1.5 shadow-[0_10px_20px_rgba(139,92,246,0.3)] border-none"
-                >
-                  Adquirir con Pago Híbrido
-                </button>
-              )}
+              <div className="p-6 pt-0 mt-auto">
+                {isOwned ? (
+                  <div className="w-full bg-emerald-50 dark:bg-emerald-500/15 border border-emerald-200 dark:border-emerald-500/30 text-emerald-700 dark:text-emerald-300 font-black text-xs py-3.5 rounded-2xl flex items-center justify-center gap-2">
+                    <Check size={16} /> Adquirido / Desbloqueado
+                  </div>
+                ) : (
+                  <button
+                    onClick={() => handlePurchase(p)}
+                    className="w-full bg-violet-600 text-white font-black text-xs py-3.5 rounded-2xl hover:bg-violet-700 hover:scale-[1.02] active:scale-95 transition-all cursor-pointer flex items-center justify-center gap-1.5 shadow-lg shadow-violet-600/25 border-none"
+                  >
+                    Adquirir con Pago Híbrido
+                  </button>
+                )}
               </div>
             </div>
           );
@@ -211,53 +204,53 @@ export function FlowExpressCatalog({ currentUser, formatUSD }: FlowExpressCatalo
 
       {/* Recharge Required Modal */}
       {showRechargeModal && (
-        <div className="fixed inset-0 z-[99999] flex items-center justify-center bg-gray-900/40 backdrop-blur-md px-4">
-          <div className="bg-[#EEF2F5] border-none rounded-[2.5rem] p-8 max-w-md w-full text-violet-900 shadow-[20px_20px_60px_#d1d9e6,-20px_-20px_60px_#ffffff] relative animate-fade-in space-y-6">
+        <div className="fixed inset-0 z-[99999] flex items-center justify-center bg-slate-950/70 backdrop-blur-md px-4">
+          <div className="bg-white dark:bg-slate-900 border border-slate-200 dark:border-white/10 rounded-[2.5rem] p-8 max-w-md w-full text-slate-900 dark:text-white shadow-2xl relative animate-fade-in space-y-6">
             <button
               onClick={() => setShowRechargeModal(false)}
-              className="absolute top-6 right-6 p-2 text-gray-400 hover:text-red-500 transition-colors cursor-pointer bg-white rounded-full shadow-sm hover:shadow-md"
+              className="absolute top-6 right-6 p-2 text-slate-400 hover:text-red-500 transition-colors cursor-pointer bg-slate-100 dark:bg-slate-800 rounded-full border-none"
             >
               <X size={20} />
             </button>
 
             <div className="text-center space-y-4">
-              <div className="w-20 h-20 bg-red-100 rounded-full flex items-center justify-center mx-auto text-red-500 shadow-inner">
-                <HelpCircle size={40} />
+              <div className="w-16 h-16 bg-red-100 dark:bg-red-500/15 rounded-full flex items-center justify-center mx-auto text-red-500">
+                <HelpCircle size={36} />
               </div>
-              <h4 className="text-2xl font-black text-violet-900">Saldo Insuficiente</h4>
-              <p className="text-sm text-gray-500 leading-relaxed">
-                Tu saldo consolidado ({KFS_BRAND.economy.currency} + Saldo Real) es insuficiente para adquirir <strong className="text-violet-700">{selectedProduct?.name}</strong>.
+              <h4 className="text-2xl font-black text-slate-900 dark:text-white">Saldo Insuficiente</h4>
+              <p className="text-sm text-slate-500 dark:text-slate-300 leading-relaxed">
+                Tu saldo consolidado ({KFS_BRAND.economy.currency} + Saldo Real) es insuficiente para adquirir <strong className="text-violet-600 dark:text-violet-300">{selectedProduct?.name}</strong>.
               </p>
-              <div className="bg-white rounded-2xl p-4 flex justify-between items-center text-sm font-bold shadow-sm">
-                <span className="text-gray-500">Monto Requerido:</span>
-                <span className="text-violet-600 text-lg font-black">
+              <div className="bg-slate-50 dark:bg-slate-800 rounded-2xl p-4 flex justify-between items-center text-sm font-bold border border-slate-200 dark:border-white/10">
+                <span className="text-slate-500 dark:text-slate-300">Monto Requerido:</span>
+                <span className="text-violet-600 dark:text-violet-300 text-lg font-black">
                   {selectedProduct ? formatUSD(selectedProduct.priceUSD) : ""}
                 </span>
               </div>
             </div>
 
-            <div className="space-y-4 pt-4 border-t border-gray-200">
-              <p className="text-[10px] text-gray-400 font-bold uppercase tracking-widest text-center">
+            <div className="space-y-4 pt-4 border-t border-slate-200 dark:border-white/10">
+              <p className="text-[10px] text-slate-400 font-bold uppercase tracking-widest text-center">
                 Recarga Express ahora (Recibe Bono Axis Points)
               </p>
               <div className="grid grid-cols-3 gap-3">
                 <button
                   onClick={() => handleModalRecharge(5)}
-                  className="bg-white text-violet-600 hover:bg-violet-600 hover:text-white rounded-2xl py-3 px-2 text-center transition-all cursor-pointer font-black text-sm shadow-[0_5px_15px_rgba(139,92,246,0.15)] border-none"
+                  className="bg-slate-50 dark:bg-slate-800 text-violet-600 dark:text-violet-300 hover:bg-violet-600 hover:text-white rounded-2xl py-3 px-2 text-center transition-all cursor-pointer font-black text-sm border border-slate-200 dark:border-white/10"
                 >
-                  $5 <br/><span className="text-[9px] font-bold opacity-80 block mt-1">+2K Axis Points</span>
+                  $5 <br /><span className="text-[10px] font-bold opacity-80 block mt-1">+2K Axis Pts</span>
                 </button>
                 <button
                   onClick={() => handleModalRecharge(10)}
-                  className="bg-white text-violet-600 hover:bg-violet-600 hover:text-white rounded-2xl py-3 px-2 text-center transition-all cursor-pointer font-black text-sm shadow-[0_5px_15px_rgba(139,92,246,0.15)] border-none"
+                  className="bg-slate-50 dark:bg-slate-800 text-violet-600 dark:text-violet-300 hover:bg-violet-600 hover:text-white rounded-2xl py-3 px-2 text-center transition-all cursor-pointer font-black text-sm border border-slate-200 dark:border-white/10"
                 >
-                  $10 <br/><span className="text-[9px] font-bold opacity-80 block mt-1">+5K Axis Points</span>
+                  $10 <br /><span className="text-[10px] font-bold opacity-80 block mt-1">+5K Axis Pts</span>
                 </button>
                 <button
                   onClick={() => handleModalRecharge(20)}
-                  className="bg-white text-violet-600 hover:bg-violet-600 hover:text-white rounded-2xl py-3 px-2 text-center transition-all cursor-pointer font-black text-sm shadow-[0_5px_15px_rgba(139,92,246,0.15)] border-none"
+                  className="bg-slate-50 dark:bg-slate-800 text-violet-600 dark:text-violet-300 hover:bg-violet-600 hover:text-white rounded-2xl py-3 px-2 text-center transition-all cursor-pointer font-black text-sm border border-slate-200 dark:border-white/10"
                 >
-                  $20 <br/><span className="text-[9px] font-bold opacity-80 block mt-1">+12K Axis Points</span>
+                  $20 <br /><span className="text-[10px] font-bold opacity-80 block mt-1">+12K Axis Pts</span>
                 </button>
               </div>
             </div>
@@ -265,7 +258,7 @@ export function FlowExpressCatalog({ currentUser, formatUSD }: FlowExpressCatalo
             <div className="text-center pt-2">
               <button
                 onClick={() => setShowRechargeModal(false)}
-                className="text-sm font-bold text-gray-400 hover:text-gray-600 transition-colors cursor-pointer bg-transparent border-none"
+                className="text-sm font-bold text-slate-400 hover:text-slate-600 dark:hover:text-slate-200 transition-colors cursor-pointer bg-transparent border-none"
               >
                 Cancelar y regresar
               </button>

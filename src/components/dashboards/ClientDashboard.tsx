@@ -27,7 +27,7 @@ import { CounterDisplayQRModal } from "../CounterDisplayQRModal";
 import { QuickCashierPinModal } from "../QuickCashierPinModal";
 import { SystemBackupRestoreModal } from "../SystemBackupRestoreModal";
 import { SmartChangeCalculator } from "../SmartChangeCalculator";
-import { STARTER_VENEZUELAN_PRODUCTS } from "../../config/products";
+import { STARTER_VENEZUELAN_PRODUCTS, MASTER_PRODUCTS_LIST } from "../../config/products";
 import { BlindCashCountModal } from "../BlindCashCountModal";
 import { SpotlightWalkthrough } from "../onboarding/SpotlightWalkthrough";
 import { MerchantTransactionHistoryWidget } from "../transactions/MerchantTransactionHistoryWidget";
@@ -41,7 +41,7 @@ import {
   Zap, BookOpen, Printer, Smartphone, Settings, DownloadCloud, Terminal, Truck,
   Briefcase, FileText, Award, Check, ArrowUpRight, WifiOff, Gift, MapPin, UserPlus, LogIn, Eye, Database, Trash2, Tag,
   Calculator, Sparkles, CheckCircle2, ChevronDown, ChevronUp, ShoppingBag, ShieldAlert, PlusCircle,
-  KeyRound
+  KeyRound, Sun, Moon
 } from "lucide-react";
 import { useKFS } from "../../context/KFSContext";
 import { AreaChart, Area, XAxis, Tooltip, ResponsiveContainer, PieChart, Pie, Cell } from "recharts";
@@ -126,9 +126,19 @@ export const ClientDashboard = ({ db, setDb, currentUser, addProduct, addExpense
   const [showCancelModal, setShowCancelModal] = useState(false);
   const [cancelReason, setCancelReason] = useState("");
   const [payValeModal, setPayValeModal] = useState<{ vale: any; amount: string } | null>(null);
-  const { setView: kfsSetView, editProduct, createTicket, fundWallet, processMonthlyBilling, requestSubscriptionCancellation, createVale, payVale, processPayroll, queryGlobalBarcode, smsConciliator, rates, toggleLoyaltyProgram, updateStoreSettings, updatePaymentMethods, toggleProductFeatured, stopImpersonating, registerPosTerminal, deletePosTerminal, assignRiderToBusiness, removeRiderFromBusiness, assignDeliveryToOrder, toggleBusinessOpen, updateBusinessConfig, createCoupon, deleteCoupon, toggleCouponActive, processPurchase, processBlindCashCount, setCurrentUser } = useKFS() as any;
+  const { setView: kfsSetView, editProduct, createTicket, fundWallet, processMonthlyBilling, requestSubscriptionCancellation, createVale, payVale, processPayroll, queryGlobalBarcode, smsConciliator, rates, toggleLoyaltyProgram, updateStoreSettings, updatePaymentMethods, toggleProductFeatured, stopImpersonating, registerPosTerminal, deletePosTerminal, assignRiderToBusiness, removeRiderFromBusiness, assignDeliveryToOrder, toggleBusinessOpen, updateBusinessConfig, createCoupon, deleteCoupon, toggleCouponActive, processPurchase, processBlindCashCount, setCurrentUser, hashPassword } = useKFS() as any;
   const setView = propSetView || kfsSetView;
   const [deliveryRadiusKm, setDeliveryRadiusKm] = useState(clientInfo?.deliveryRadiusKm || 5);
+  const [showToolsMenu, setShowToolsMenu] = useState(false);
+  const [showConfirmMasterCatalog, setShowConfirmMasterCatalog] = useState(false);
+  const [businessHours, setBusinessHours] = useState<Record<string, { open: string; close: string }>>(() => (
+    clientInfo?.businessHours || {
+      "Lun-Vie": { open: "08:00", close: "18:00" },
+      "Sáb": { open: "09:00", close: "17:00" },
+      "Dom": { open: "09:00", close: "14:00" }
+    }
+  ));
+  const resolvedStoreSlug = clientInfo?.slug || (clientInfo?.company || clientInfo?.id || "tienda").toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-+|-+$/g, "");
 
   // Estados para Experiencia Intuitiva y Rápida
   const [showChangeCalculator, setShowChangeCalculator] = useState(false);
@@ -145,8 +155,27 @@ export const ClientDashboard = ({ db, setDb, currentUser, addProduct, addExpense
       const saved = localStorage.getItem("kfs_interface_mode");
       if (saved === "counter" || saved === "pro") return saved;
     }
-    return "counter";
+    return "pro";
   });
+  const [isDarkTheme, setIsDarkTheme] = useState<boolean>(() => {
+    if (typeof document !== "undefined") {
+      return document.documentElement.classList.contains("dark");
+    }
+    return false;
+  });
+
+  const handleToggleDarkTheme = () => {
+    if (typeof document === "undefined") return;
+    const next = !document.documentElement.classList.contains("dark");
+    if (next) {
+      document.documentElement.classList.add("dark");
+      try { localStorage.setItem("theme", "dark"); } catch {}
+    } else {
+      document.documentElement.classList.remove("dark");
+      try { localStorage.setItem("theme", "light"); } catch {}
+    }
+    setIsDarkTheme(next);
+  };
   const [searchProductCounter, setSearchProductCounter] = useState("");
 
   const toggleInterfaceMode = (mode: "counter" | "pro") => {
@@ -208,9 +237,18 @@ export const ClientDashboard = ({ db, setDb, currentUser, addProduct, addExpense
   );
   const [showSpotlightTour, setShowSpotlightTour] = useState(false);
 
-  // Onboarding Guided Tour State (Paso 4: Tour Guiado Interactivo)
+  // Onboarding Guided Tour State (Paso 4: Tour Guiado Interactivo - nunca auto-interrumpe durante Vista Previa Demo)
+  const isDemoClientSession = Boolean(
+    clientInfo?.isDemoUser ||
+    currentUser?.isDemoUser ||
+    clientInfo?.id === "demo-comercio-kfs" ||
+    currentUser?.id === "demo-comercio-kfs" ||
+    (typeof window !== "undefined" && sessionStorage.getItem("kfs_demo_session") === "true")
+  );
   const [showOnboardingTour, setShowOnboardingTour] = useState(
     Boolean(
+      clientInfo &&
+      !isDemoClientSession &&
       !clientInfo?.hasCompletedOnboardingTour && 
       !currentUser?.hasCompletedOnboardingTour && 
       !clientInfo?.mustChangePassword && 
@@ -244,7 +282,7 @@ export const ClientDashboard = ({ db, setDb, currentUser, addProduct, addExpense
     showToast("🎉 ¡Guía completada! Tu negocio está listo para facturar.", "success");
   };
 
-  const handleSaveFirstTimePassword = (e: React.FormEvent) => {
+  const handleSaveFirstTimePassword = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!firstTimeNewPass || firstTimeNewPass.length < 4) {
       showToast("La nueva contraseña debe tener al menos 4 caracteres.", "error");
@@ -255,13 +293,15 @@ export const ClientDashboard = ({ db, setDb, currentUser, addProduct, addExpense
       return;
     }
 
+    const hashedPass = typeof hashPassword === "function" ? await hashPassword(firstTimeNewPass) : firstTimeNewPass;
+
     setDb((prev: any) => ({
       ...prev,
       clients: (prev.clients || []).map((c: any) => 
         c.id === clientInfo.id 
           ? { 
               ...c, 
-              password: firstTimeNewPass, 
+              password: hashedPass, 
               tempPassword: null, 
               mustChangePassword: false, 
               requirePasswordChangeOnFirstLogin: false 
@@ -273,7 +313,7 @@ export const ClientDashboard = ({ db, setDb, currentUser, addProduct, addExpense
     if (typeof setCurrentUser === 'function') {
       setCurrentUser((prev: any) => prev ? {
         ...prev,
-        password: firstTimeNewPass,
+        password: hashedPass,
         tempPassword: null,
         mustChangePassword: false,
         requirePasswordChangeOnFirstLogin: false
@@ -449,21 +489,33 @@ export const ClientDashboard = ({ db, setDb, currentUser, addProduct, addExpense
     (tx.createdAt && tx.createdAt.startsWith(todayDateStr))
   );
   const todaySalesUSD = todayTransactions.reduce((sum: number, tx: any) => sum + (parseFloat(tx.amountUSD) || 0), 0);
-  const currentBcvRate = rates?.USD || 36.45;
+  const currentBcvRate = rates?.USD || 745.64;
   const todaySalesBs = todaySalesUSD * currentBcvRate;
+  const [visibleCatalogLimit, setVisibleCatalogLimit] = useState<number>(60);
+  const [catalogFilterQuery, setCatalogFilterQuery] = useState<string>("");
 
-  // Precarga Rápida de Catálogo Venezolano (25 productos esenciales con 1 clic)
+  const filteredMyProducts = catalogFilterQuery.trim()
+    ? myProducts.filter((p: any) =>
+        (p.name || "").toLowerCase().includes(catalogFilterQuery.toLowerCase()) ||
+        (p.barcode || "").includes(catalogFilterQuery.trim()) ||
+        (p.category || "").toLowerCase().includes(catalogFilterQuery.toLowerCase())
+      )
+    : myProducts;
+  const displayedProducts = filteredMyProducts.slice(0, visibleCatalogLimit);
+
+  // Precarga Rápida de Catálogo Venezolano en un solo lote atómico
   const handlePreloadStarterCatalog = () => {
-    if (!addProduct) return;
+    if (!setDb && !addProduct) return;
     setIsImportingStarter(true);
-    let importedCount = 0;
     const existingBarcodes = new Set((myProducts || []).map((p: any) => p.barcode).filter(Boolean));
     const existingNames = new Set((myProducts || []).map((p: any) => p.name?.toLowerCase().trim()).filter(Boolean));
+    const nowTs = Date.now();
+    const batchToInsert: any[] = [];
 
     STARTER_VENEZUELAN_PRODUCTS.forEach((prod, idx) => {
       if (!existingBarcodes.has(prod.barcode) && !existingNames.has(prod.name.toLowerCase().trim())) {
-        addProduct({
-          id: prod.id || ("starter_" + (prod.barcode || idx) + "_" + Date.now() + "_" + idx),
+        batchToInsert.push({
+          id: prod.id || ("starter_" + (prod.barcode || idx) + "_" + nowTs + "_" + idx),
           name: prod.name,
           priceUSD: prod.priceUSD,
           costUSD: prod.costUSD,
@@ -476,13 +528,72 @@ export const ClientDashboard = ({ db, setDb, currentUser, addProduct, addExpense
           clientName: currentUser.company,
           status: "active"
         });
-        importedCount++;
       }
     });
 
+    if (batchToInsert.length > 0) {
+      if (setDb) {
+        setDb((prev: any) => ({
+          ...prev,
+          products: [...(prev.products || []), ...batchToInsert]
+        }));
+      } else if (addProduct) {
+        batchToInsert.forEach((item) => addProduct(item));
+      }
+    }
+
     setIsImportingStarter(false);
     playSyncChime();
-    showToast(`¡Éxito! Se han importado ${importedCount} productos venezolanos esenciales a tu catálogo.`, "success");
+    showToast(`¡Éxito! Se han importado ${batchToInsert.length} productos venezolanos esenciales a tu catálogo.`, "success");
+  };
+
+  // Carga Masiva de Catálogo Maestro Nacional (+900 productos) en 1 sola transacción de estado sin tormenta de red
+  const handleImportFullMasterCatalog = (skipPrompt?: boolean | React.MouseEvent) => {
+    if (!setDb && !addProduct) return;
+    if (skipPrompt !== true) {
+      setShowConfirmMasterCatalog(true);
+      return;
+    }
+    setShowConfirmMasterCatalog(false);
+    setIsImportingStarter(true);
+    const existingBarcodes = new Set((myProducts || []).map((p: any) => p.barcode).filter(Boolean));
+    const existingNames = new Set((myProducts || []).map((p: any) => p.name?.toLowerCase().trim()).filter(Boolean));
+    const nowTs = Date.now();
+    const batchToInsert: any[] = [];
+
+    MASTER_PRODUCTS_LIST.forEach((prod, idx) => {
+      if (!existingBarcodes.has(prod.barcode) && !existingNames.has(prod.name.toLowerCase().trim())) {
+        batchToInsert.push({
+          id: `master_${prod.barcode}_${nowTs}_${idx}`,
+          name: prod.name,
+          priceUSD: prod.priceUSD,
+          costUSD: prod.costUSD,
+          stock: prod.stock || 25,
+          category: prod.category,
+          barcode: prod.barcode,
+          image: prod.imgUrl,
+          description: prod.description || `${prod.name} (${prod.brand})`,
+          clientId: currentUser.id,
+          clientName: currentUser.company,
+          status: "active"
+        });
+      }
+    });
+
+    if (batchToInsert.length > 0) {
+      if (setDb) {
+        setDb((prev: any) => ({
+          ...prev,
+          products: [...(prev.products || []), ...batchToInsert]
+        }));
+      } else if (addProduct) {
+        batchToInsert.forEach((item) => addProduct(item));
+      }
+    }
+
+    setIsImportingStarter(false);
+    playSyncChime();
+    showToast(`¡Catálogo Maestro cargado! Se han incorporado ${batchToInsert.length} productos y códigos de barra en un solo lote.`, "success");
   };
 
   // Cobro directo de producto desde catálogo
@@ -639,29 +750,43 @@ export const ClientDashboard = ({ db, setDb, currentUser, addProduct, addExpense
     showToast("Vendedor autorizado y registrado.");
   };
 
+  const activeMonthlyPlanFeeUSD = (() => {
+    const isDigital =
+      clientInfo?.business_preset === "AXIS-ONLY" ||
+      clientInfo?.subscription?.plan === "exclusive_digital_20" ||
+      clientInfo?.subscription?.plan_type === "exclusive_digital_20";
+    const defaultFee = isDigital ? 20.0 : 30.0;
+    const raw = clientInfo?.subscription?.monthly_fee_usd ?? clientInfo?.subscription?.costUSD;
+    if (typeof raw === "number" && raw > 0 && raw !== 100 && raw !== 6) return raw;
+    return defaultFee;
+  })();
+  const pendingOrdersCount = (db.orders || []).filter(
+    (o: any) => (o.clientId === clientInfo?.id || o.client_id === clientInfo?.id) && o.status === "pending"
+  ).length;
+
   const isPastDue = clientInfo.subscription?.status === 'past_due' || (clientInfo.subscription?.nextBillingDate && new Date() > new Date(clientInfo.subscription.nextBillingDate));
   const isPendingVerification = clientInfo.subscription?.status === 'pending_verification';
 
   if (isPastDue || isPendingVerification) {
     return (
-      <div className="min-h-screen bg-violet-900 flex flex-col items-center justify-center p-6 text-center">
-        <div className="bg-white rounded-[2rem] shadow-2xl max-w-lg w-full p-10 border-t-8 border-violet-600 animate-fade-in relative overflow-hidden">
+      <div className="min-h-screen bg-slate-950 flex flex-col items-center justify-center p-6 text-center">
+        <div className="bg-white dark:bg-slate-900 rounded-[2rem] shadow-2xl max-w-lg w-full p-8 sm:p-10 border-t-8 border-violet-600 animate-fade-in relative overflow-hidden">
           <div className="absolute top-0 left-0 w-full h-full bg-violet-600/5 z-0 pointer-events-none"></div>
 
-          <Lock size={64} className="text-violet-600 mx-auto mb-6 relative z-10" />
-          <h2 className="text-3xl font-black text-violet-900 mb-2 relative z-10">
+          <Lock size={60} className="text-violet-600 mx-auto mb-5 relative z-10" />
+          <h2 className="text-2xl sm:text-3xl font-black text-slate-900 dark:text-white mb-2 relative z-10">
             {isPendingVerification ? "Pago en Verificación" : "Suscripción Vencida"}
           </h2>
-          <p className="text-gray-600 mb-8 font-bold relative z-10 text-lg">
+          <p className="text-slate-600 dark:text-slate-300 mb-7 font-bold relative z-10 text-sm sm:text-base">
             {isPendingVerification
               ? "Tu comprobante de pago ha sido enviado al equipo Kreatek Core y está siendo auditado. Tu tienda se reactivará en breve."
-              : `Tu membresía mensual a ${KFS_BRAND.productAcronym} OS ($6) se encuentra vencida. Tu tienda está pausada.`}
+              : `Tu membresía mensual Oferta Exclusiva a ${KFS_BRAND.productAcronym} OS ($${activeMonthlyPlanFeeUSD.toFixed(2)} USD/mes) se encuentra vencida. Tu tienda está pausada.`}
           </p>
 
           {!isPendingVerification && (
-            <div className="bg-[#EEF2F5] shadow-[inset_2px_2px_5px_#d1d9e6,inset_-2px_-2px_5px_#ffffff] border-none p-6 rounded-2xl mb-8 relative z-10 placeholder:text-gray-400">
-              <h3 className="font-bold text-violet-900 mb-4">¿Cómo reactivar tu {KFS_BRAND.modules.marketplace}?</h3>
-              <p className="text-sm text-gray-500 mb-4">Transfiere $6 USD vía Zinli, AirTM, Wally, Ubbi, Binance Pay o Pago Móvil y escribe la referencia bancaria a continuación:</p>
+            <div className="bg-slate-50 dark:bg-slate-800/80 border border-slate-200 dark:border-white/10 p-6 rounded-2xl mb-7 relative z-10">
+              <h3 className="font-bold text-slate-900 dark:text-white mb-3">¿Cómo reactivar tu {KFS_BRAND.modules.marketplace}?</h3>
+              <p className="text-xs sm:text-sm text-slate-500 dark:text-slate-300 mb-4">Transfiere <strong>${activeMonthlyPlanFeeUSD.toFixed(2)} USD</strong> vía Zinli, Binance Pay o Pago Móvil (Tasa BCV) y escribe la referencia bancaria a continuación:</p>
 
               <form onSubmit={(e) => {
                 e.preventDefault();
@@ -673,10 +798,10 @@ export const ClientDashboard = ({ db, setDb, currentUser, addProduct, addExpense
                   name="reference"
                   required
                   placeholder="Ej: 12345678"
-                  className="w-full bg-white border border-gray-300 rounded-xl px-4 py-3 text-sm focus:border-violet-600 focus:outline-none"
+                  className="w-full bg-white dark:bg-slate-900 border border-slate-300 dark:border-white/15 rounded-xl px-4 py-3 text-sm text-slate-900 dark:text-white focus:border-violet-600 focus:outline-none"
                 />
-                <button type="submit" className="w-full bg-violet-600 text-white font-black py-4 rounded-xl hover:bg-[#b08e72] transition-colors cursor-pointer flex justify-center items-center gap-2 shadow-md">
-                  <Upload size={18} /> Enviar Comprobante al Core
+                <button type="submit" className="w-full bg-violet-600 hover:bg-violet-700 text-white font-black py-4 rounded-xl transition-colors cursor-pointer flex justify-center items-center gap-2 shadow-md border-none">
+                  <Upload size={18} /> Enviar Comprobante (${activeMonthlyPlanFeeUSD.toFixed(0)} USD)
                 </button>
               </form>
             </div>
@@ -699,7 +824,7 @@ export const ClientDashboard = ({ db, setDb, currentUser, addProduct, addExpense
   }
 
   return (
-    <div className="min-h-screen bg-slate-50 pb-24 font-sans text-violet-950 relative">
+    <div className="kfs-adaptive-surface min-h-screen bg-slate-50 dark:bg-slate-950 pb-28 font-sans text-violet-950 dark:text-slate-100 relative transition-colors overflow-x-clip">
       {currentUser?.isImpersonated && (
         <div className="bg-amber-500 text-violet-950 px-4 py-3 font-bold text-center flex items-center justify-center gap-4 text-sm shadow-md animate-pulse sticky top-0 z-50 border-b border-amber-600">
           <span>⚠️ MODO IMPERSONACIÓN ACTIVO: Estás controlando el panel de {currentUser.company}</span>
@@ -750,6 +875,14 @@ export const ClientDashboard = ({ db, setDb, currentUser, addProduct, addExpense
                   <span>Gerencial</span>
                 </button>
               </div>
+              <button
+                type="button"
+                onClick={handleToggleDarkTheme}
+                className="p-1.5 bg-white/10 rounded-xl hover:bg-white/20 transition-colors cursor-pointer text-amber-300 border-none"
+                title={isDarkTheme ? "Cambiar a Modo Claro" : "Cambiar a Modo Oscuro"}
+              >
+                {isDarkTheme ? <Sun size={15} /> : <Moon size={15} />}
+              </button>
               <button 
                 type="button" 
                 onClick={logout} 
@@ -829,48 +962,107 @@ export const ClientDashboard = ({ db, setDb, currentUser, addProduct, addExpense
               <span>{activeCashier ? activeCashier.name.split(" ")[0] : "Cajero PIN"}</span>
             </button>
 
-            {/* BOTÓN STANDEE QR */}
-            <button 
-              type="button"
-              onClick={() => setShowCounterQRModal(true)} 
-              className="px-3 py-1.5 bg-violet-600/70 hover:bg-violet-600 rounded-xl text-white text-xs font-bold transition-all cursor-pointer border border-violet-400/40 flex items-center gap-1.5 shadow-sm active:scale-95 shrink-0"
-              title="Generar e imprimir exhibidor de mostrador con QR oficial"
+            {/* ENLACE RÁPIDO A TIENDA EN VIVO */}
+            <a
+              href={`/nitro/${resolvedStoreSlug}`}
+              target="_blank"
+              rel="noreferrer"
+              className="px-3 py-1.5 bg-white/15 hover:bg-white/25 rounded-xl text-white text-xs font-bold transition-all cursor-pointer border border-white/20 flex items-center gap-1.5 shadow-sm active:scale-95 shrink-0 no-underline"
+              title="Abrir tu Tienda Virtual pública en una pestaña nueva"
             >
-              <span>🖨️ Standee QR</span>
-            </button>
+              <span>🛍️ Mi Tienda</span>
+              <ArrowUpRight size={13} className="text-emerald-300" />
+            </a>
 
-            {/* BOTÓN RESPALDO OFFLINE */}
-            <button 
+            {/* MENÚ AGRUPADO DE HERRAMIENTAS AVANZADAS (CERO SATURACIÓN EN MÓVIL) */}
+            <div className="relative shrink-0">
+              <button
+                type="button"
+                onClick={() => setShowToolsMenu((prev) => !prev)}
+                className="px-3 py-1.5 bg-violet-600/80 hover:bg-violet-600 rounded-xl text-white text-xs font-bold transition-all cursor-pointer border border-violet-400/40 flex items-center gap-1.5 shadow-sm active:scale-95"
+                title="Abrir herramientas comerciales, cupones, QR, kiosko y respaldos"
+              >
+                <span>🧰 Herramientas</span>
+                <ChevronDown size={13} className={`transition-transform ${showToolsMenu ? "rotate-180" : ""}`} />
+              </button>
+
+              {showToolsMenu && (
+                <>
+                  <div className="fixed inset-0 z-40" onClick={() => setShowToolsMenu(false)} />
+                  <div className="absolute right-0 mt-2 w-60 bg-slate-950/95 backdrop-blur-2xl border border-violet-500/40 rounded-2xl shadow-2xl p-2 z-50 space-y-1 text-left animate-fade-in">
+                    <button
+                      type="button"
+                      onClick={() => { setActiveTab("cupones"); setShowToolsMenu(false); }}
+                      className="w-full px-3 py-2.5 rounded-xl hover:bg-white/10 text-white text-xs font-bold flex items-center gap-2.5 cursor-pointer bg-transparent border-none text-left"
+                    >
+                      <Tag size={14} className="text-amber-400 shrink-0" />
+                      <span>Cupones de Descuento</span>
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => { setShowCounterQRModal(true); setShowToolsMenu(false); }}
+                      className="w-full px-3 py-2.5 rounded-xl hover:bg-white/10 text-white text-xs font-bold flex items-center gap-2.5 cursor-pointer bg-transparent border-none text-left"
+                    >
+                      <QrCode size={14} className="text-violet-400 shrink-0" />
+                      <span>Imprimir Standee QR</span>
+                    </button>
+                    <a
+                      href={`/card/${resolvedStoreSlug}`}
+                      target="_blank"
+                      rel="noreferrer"
+                      onClick={() => setShowToolsMenu(false)}
+                      className="w-full px-3 py-2.5 rounded-xl hover:bg-white/10 text-white text-xs font-bold flex items-center gap-2.5 cursor-pointer no-underline"
+                    >
+                      <Smartphone size={14} className="text-emerald-400 shrink-0" />
+                      <span>Mi Tarjeta Digital NFC</span>
+                    </a>
+                    <button
+                      type="button"
+                      onClick={() => { setView("self-checkout-kiosk"); setShowToolsMenu(false); }}
+                      className="w-full px-3 py-2.5 rounded-xl hover:bg-white/10 text-white text-xs font-bold flex items-center gap-2.5 cursor-pointer bg-transparent border-none text-left"
+                    >
+                      <Store size={14} className="text-amber-300 shrink-0" />
+                      <span>Kiosko Autoservicio</span>
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => { setShowBackupModal(true); setShowToolsMenu(false); }}
+                      className="w-full px-3 py-2.5 rounded-xl hover:bg-white/10 text-white text-xs font-bold flex items-center gap-2.5 cursor-pointer bg-transparent border-none text-left"
+                    >
+                      <Database size={14} className="text-teal-400 shrink-0" />
+                      <span>Respaldo Portátil Offline</span>
+                    </button>
+                    <div className="border-t border-white/10 my-1" />
+                    <button
+                      type="button"
+                      onClick={() => { setShowSpotlightTour(true); setShowToolsMenu(false); }}
+                      className="w-full px-3 py-2 rounded-xl hover:bg-white/10 text-slate-300 text-xs font-semibold flex items-center gap-2.5 cursor-pointer bg-transparent border-none text-left"
+                    >
+                      <Sparkles size={14} className="text-amber-400 shrink-0" />
+                      <span>Tour Guiado 3D</span>
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => { setShowOnboardingTour(true); setShowToolsMenu(false); }}
+                      className="w-full px-3 py-2 rounded-xl hover:bg-white/10 text-slate-300 text-xs font-semibold flex items-center gap-2.5 cursor-pointer bg-transparent border-none text-left"
+                    >
+                      <BookOpen size={14} className="text-violet-300 shrink-0" />
+                      <span>Guía Rápida de Inicio</span>
+                    </button>
+                  </div>
+                </>
+              )}
+            </div>
+
+            {/* Desktop Theme Toggle + Logout */}
+            <button
               type="button"
-              onClick={() => setShowBackupModal(true)} 
-              className="px-3 py-1.5 bg-emerald-600/50 hover:bg-emerald-600 rounded-xl text-white text-xs font-bold transition-all cursor-pointer border border-emerald-400/30 flex items-center gap-1.5 shadow-sm active:scale-95 shrink-0"
-              title="Bóveda de respaldo JSON offline seguro"
+              onClick={handleToggleDarkTheme}
+              className="hidden md:flex p-2 bg-white/10 rounded-xl hover:bg-white/20 transition-colors cursor-pointer text-amber-300 border-none shrink-0"
+              title={isDarkTheme ? "Cambiar a Modo Claro" : "Cambiar a Modo Oscuro"}
             >
-              <span>📦 Respaldo</span>
+              {isDarkTheme ? <Sun size={16} /> : <Moon size={16} />}
             </button>
-
-            {/* BOTÓN TOUR 3D */}
-            <button 
-              type="button"
-              onClick={() => setShowSpotlightTour(true)} 
-              className="px-3 py-1.5 bg-gradient-to-r from-amber-500/20 to-orange-500/20 hover:bg-amber-500/30 rounded-xl text-amber-300 text-xs font-bold transition-all cursor-pointer border border-amber-400/40 flex items-center gap-1.5 shadow-sm active:scale-95 shrink-0"
-              title="Tour guiado 3D por las funciones clave del sistema"
-            >
-              <Sparkles size={13} className="text-amber-400" />
-              <span>Tour 3D</span>
-            </button>
-
-            {/* BOTÓN GUÍA */}
-            <button 
-              type="button"
-              onClick={() => setShowOnboardingTour(true)} 
-              className="px-3 py-1.5 bg-white/15 hover:bg-white/25 rounded-xl text-white text-xs font-bold transition-all cursor-pointer border border-white/20 flex items-center gap-1.5 shadow-sm active:scale-95 shrink-0"
-              title="Guía de Inicio"
-            >
-              <span>🧭 Guía</span>
-            </button>
-
-            {/* Desktop Logout */}
             <button 
               type="button"
               onClick={logout} 
@@ -1094,102 +1286,96 @@ export const ClientDashboard = ({ db, setDb, currentUser, addProduct, addExpense
               </div>
 
               {/* Tarjeta 2: Ventas Realizadas Hoy */}
-              <div className="bg-white border border-violet-100 p-6 rounded-[2rem] shadow-xl shadow-violet-200/40 flex flex-col justify-between text-violet-950">
+              <div className="bg-white dark:bg-slate-900 border border-violet-100 dark:border-white/10 p-6 rounded-[2rem] shadow-xl shadow-violet-200/40 dark:shadow-black/30 flex flex-col justify-between text-violet-950 dark:text-white">
                 <div>
                   <div className="flex justify-between items-center mb-2">
                     <span className="text-[10px] uppercase font-black tracking-widest text-slate-400 font-mono">
                       🧾 Ventas del Día
                     </span>
-                    <span className="bg-violet-100 text-violet-700 text-[9px] font-black px-2.5 py-0.5 rounded-full font-mono">
+                    <span className="bg-violet-100 dark:bg-violet-500/20 text-violet-700 dark:text-violet-300 text-[10px] font-black px-2.5 py-0.5 rounded-full font-mono">
                       {todayTransactions.length} Tickets
                     </span>
                   </div>
-                  <h3 className="text-3xl lg:text-4xl font-black text-violet-950 font-mono tracking-tight">
+                  <h3 className="text-3xl lg:text-4xl font-black text-violet-950 dark:text-white font-mono tracking-tight">
                     {todayTransactions.length} <span className="text-base text-slate-400 font-normal font-sans">operaciones</span>
                   </h3>
                 </div>
-                <div className="mt-4 pt-3 border-t border-violet-100 flex justify-between items-center text-xs">
-                  <span className="text-slate-500 font-medium">Ticket Promedio:</span>
-                  <span className="font-mono font-bold text-violet-900">
+                <div className="mt-4 pt-3 border-t border-violet-100 dark:border-white/10 flex justify-between items-center text-xs">
+                  <span className="text-slate-500 dark:text-slate-400 font-medium">Ticket Promedio:</span>
+                  <span className="font-mono font-bold text-violet-900 dark:text-violet-300">
                     {todayTransactions.length > 0 ? formatUSD(todaySalesUSD / todayTransactions.length) : "$0.00"}
                   </span>
                 </div>
               </div>
 
               {/* Tarjeta 3: Estado Operativo & Alertas */}
-              <div className="bg-white border border-violet-100 p-6 rounded-[2rem] shadow-xl shadow-violet-200/40 flex flex-col justify-between text-violet-950">
+              <div className="bg-white dark:bg-slate-900 border border-violet-100 dark:border-white/10 p-6 rounded-[2rem] shadow-xl shadow-violet-200/40 dark:shadow-black/30 flex flex-col justify-between text-violet-950 dark:text-white">
                 <div>
                   <div className="flex justify-between items-center mb-2">
                     <span className="text-[10px] uppercase font-black tracking-widest text-slate-400 font-mono">
                       ⚡ Estado Operativo
                     </span>
-                    <span className={`text-[9px] font-black px-2.5 py-0.5 rounded-full font-mono ${clientInfo.isOpen !== false ? 'bg-emerald-100 text-emerald-700' : 'bg-rose-100 text-rose-700'}`}>
+                    <span className={`text-[10px] font-black px-2.5 py-0.5 rounded-full font-mono ${clientInfo.isOpen !== false ? 'bg-emerald-100 dark:bg-emerald-500/20 text-emerald-700 dark:text-emerald-300' : 'bg-rose-100 dark:bg-rose-500/20 text-rose-700 dark:text-rose-300'}`}>
                       {clientInfo.isOpen !== false ? 'Abierto' : 'Cerrado'}
                     </span>
                   </div>
-                  <h3 className="text-xl font-black text-violet-950 tracking-tight flex items-center gap-2">
+                  <h3 className="text-xl font-black text-violet-950 dark:text-white tracking-tight flex items-center gap-2">
                     {clientInfo.isOpen !== false ? '🟢 Tienda Abierta' : '🔴 Tienda Cerrada'}
                   </h3>
-                  <p className="text-xs text-slate-500 mt-1">
+                  <p className="text-xs text-slate-500 dark:text-slate-400 mt-1">
                     {clientInfo.isOpen !== false ? 'Tus clientes pueden comprar en mostrador y web.' : 'Los pedidos web están pausados.'}
                   </p>
                 </div>
-                <div className="mt-3 pt-3 border-t border-violet-100 flex items-center justify-between text-xs">
-                  <span className="text-slate-500">Alertas Stock:</span>
+                <div className="mt-3 pt-3 border-t border-violet-100 dark:border-white/10 flex items-center justify-between text-xs">
+                  <span className="text-slate-500 dark:text-slate-400">Alertas Stock:</span>
                   {lowStockProducts.length > 0 ? (
                     <button 
                       onClick={() => setActiveTab("inventario")}
-                      className="text-rose-600 font-black hover:underline cursor-pointer bg-rose-50 px-2 py-0.5 rounded-md text-[11px] border-none"
+                      className="text-rose-600 dark:text-rose-300 font-black hover:underline cursor-pointer bg-rose-50 dark:bg-rose-500/15 px-2 py-0.5 rounded-md text-[11px] border-none"
                     >
                       ⚠️ {lowStockProducts.length} producto(s) bajo stock
                     </button>
                   ) : (
-                    <span className="text-emerald-600 font-bold text-[11px]">✅ Stock normal</span>
+                    <span className="text-emerald-600 dark:text-emerald-400 font-bold text-[11px]">✅ Stock normal</span>
                   )}
                 </div>
               </div>
             </div>
 
-            <div className="bg-white p-8 md:p-12 rounded-[2.5rem] shadow-xl shadow-violet-200/50 border border-violet-100 relative overflow-hidden text-violet-950">
-              <div className="relative z-10 w-full flex flex-col md:flex-row md:justify-between md:items-end gap-6">
-                <div>
-                  <p className="text-violet-600 text-xs font-black uppercase tracking-widest mb-4">Ganancia Neta (USD)</p>
-                  <h2 className="text-6xl md:text-8xl font-black tracking-tighter mb-4 text-emerald-600"><AnimatedCounter value={netProfitUSD} format={formatUSD} /></h2>
-                  <div className="flex gap-4 text-sm font-bold text-slate-500">
-                    <span>Ventas Brutas: <span className="text-emerald-500"><AnimatedCounter value={grossSalesUSD} format={formatUSD} /></span></span>
-                    <span>Gastos: <span className="text-rose-500">-<AnimatedCounter value={totalExpensesUSD} format={formatUSD} /></span></span>
-                  </div>
-                </div>
-                <div className="flex flex-col gap-3">
-                  <div className="flex flex-col gap-2">
-                    <div className="flex items-center gap-2 bg-violet-50 px-4 py-2 rounded-xl border border-violet-100 placeholder:text-slate-400">
-                      <span className="text-xs font-bold text-slate-500">Plan Base:</span>
-                      <select
-                        value={currentUser.kfsTier || 'matrix'}
-                        onChange={(e) => changeTier(e.target.value)}
-                        className="bg-transparent text-sm font-black text-violet-600 focus:outline-none cursor-pointer"
-                      >
-                        <option value="velocity" className="text-violet-950 bg-white">Flow Velocity (3%)</option>
-                        <option value="matrix" className="text-violet-950 bg-white">Flow Matrix (5%)</option>
-                        <option value="monopoly" className="text-violet-950 bg-white">Flow Monopoly (10%)</option>
-                      </select>
-                    </div>
-                    <div className="flex items-center gap-2 bg-violet-50 px-4 py-2 rounded-xl border border-violet-100 placeholder:text-slate-400">
-                      <span className="text-xs font-bold text-slate-500">Tasa Oficial del Día (BCV):</span>
-                      <span className="text-sm font-black text-violet-600">
-                        {currentUser.oracle_fee_percentage !== undefined && currentUser.oracle_fee_percentage !== null
-                          ? currentUser.oracle_fee_percentage
-                          : (currentUser.kfsTier === 'velocity' ? 3 : currentUser.kfsTier === 'monopoly' ? 10 : 5)}%
-                      </span>
+            {interfaceMode === "pro" && (
+              <div className="bg-white dark:bg-slate-900 p-6 sm:p-10 rounded-[2.5rem] shadow-xl shadow-violet-200/50 dark:shadow-black/40 border border-violet-100 dark:border-white/10 relative overflow-hidden text-violet-950 dark:text-white">
+                <div className="relative z-10 w-full flex flex-col md:flex-row md:justify-between md:items-end gap-6">
+                  <div>
+                    <p className="text-violet-600 dark:text-violet-300 text-xs font-black uppercase tracking-widest mb-3">Utilidad Neta Acumulada (P&L USD)</p>
+                    <h2 className="text-5xl sm:text-7xl font-black tracking-tighter mb-4 text-emerald-600 dark:text-emerald-400"><AnimatedCounter value={netProfitUSD} format={formatUSD} /></h2>
+                    <div className="flex flex-wrap gap-4 text-xs sm:text-sm font-bold text-slate-500 dark:text-slate-300">
+                      <span>Ventas Brutas: <span className="text-emerald-600 dark:text-emerald-400"><AnimatedCounter value={grossSalesUSD} format={formatUSD} /></span></span>
+                      <span>Egresos Operativos: <span className="text-rose-500 dark:text-rose-400">-<AnimatedCounter value={totalExpensesUSD} format={formatUSD} /></span></span>
                     </div>
                   </div>
-                  <button onClick={() => setShowExpenseModal(true)} className="bg-violet-600 text-white font-black px-6 py-3 rounded-xl shadow-lg shadow-violet-600/30 hover:scale-105 transition-transform border-none cursor-pointer">
-                    Registrar Gasto
-                  </button>
+                  <div className="flex flex-col gap-3">
+                    <div className="flex flex-col gap-2">
+                      <div className="flex items-center justify-between gap-3 bg-violet-50 dark:bg-slate-800/80 px-4 py-2 rounded-xl border border-violet-100 dark:border-white/10">
+                        <span className="text-xs font-bold text-slate-500 dark:text-slate-300">Plan Activo:</span>
+                        <span className="text-xs font-black text-violet-700 dark:text-amber-300">
+                          Oferta Exclusiva ${activeMonthlyPlanFeeUSD.toFixed(0)}/mes · Comisión {((clientInfo?.kfsFeePercentage ?? 0.05) * 100).toFixed(0)}%
+                        </span>
+                      </div>
+                      <div className="flex items-center justify-between gap-3 bg-violet-50 dark:bg-slate-800/80 px-4 py-2 rounded-xl border border-violet-100 dark:border-white/10">
+                        <span className="text-xs font-bold text-slate-500 dark:text-slate-300">Tasa Oficial del Día (BCV):</span>
+                        <span className="text-sm font-black text-emerald-600 dark:text-emerald-400 font-mono">
+                          Bs. {currentBcvRate.toFixed(2)} / USD
+                        </span>
+                      </div>
+                    </div>
+                    <button onClick={() => setShowExpenseModal(true)} className="bg-violet-600 hover:bg-violet-700 text-white font-black px-6 py-3 rounded-xl shadow-lg shadow-violet-600/30 hover:scale-[1.02] transition-transform border-none cursor-pointer text-xs sm:text-sm">
+                      + Registrar Egreso / Gasto
+                    </button>
+                  </div>
                 </div>
+                <DollarSign size={200} className="absolute -right-10 -bottom-20 text-violet-50 dark:text-white/5 pointer-events-none" />
               </div>
-              <DollarSign size={200} className="absolute -right-10 -bottom-20 text-violet-50" />
-            </div>
+            )}
 
             {/* HISTORIAL INTELIGENTE DE VENTAS & FILTROS RÁPIDOS */}
             <MerchantTransactionHistoryWidget
@@ -1199,27 +1385,31 @@ export const ClientDashboard = ({ db, setDb, currentUser, addProduct, addExpense
             />
 
             {/* Meta de Descuento Vitalicio en Comisión */}
-            <div className="bg-white rounded-[2rem] shadow-xl shadow-violet-200/50 p-8 flex flex-col md:flex-row items-center gap-8 border border-violet-100">
-              <div className="flex-1 w-full">
-                <div className="flex justify-between items-end mb-2">
-                  <h3 className="font-black text-violet-950 text-lg">🎯 Tu Meta: Descuento Vitalicio en Comisión (3%)</h3>
-                  <span className="text-sm font-bold text-violet-600">{clientInfo?.onboardedUsers || 0} / 50 Usuarios</span>
+            {interfaceMode === "pro" && (
+              <div className="bg-white dark:bg-slate-900 rounded-[2rem] shadow-xl shadow-violet-200/50 dark:shadow-black/30 p-6 sm:p-8 flex flex-col md:flex-row items-center gap-6 sm:gap-8 border border-violet-100 dark:border-white/10">
+                <div className="flex-1 w-full">
+                  <div className="flex justify-between items-end mb-2">
+                    <h3 className="font-black text-violet-950 dark:text-white text-base sm:text-lg">🎯 Meta de Reducción Vitalicia de Comisión (5% → 3%)</h3>
+                    <span className="text-sm font-bold text-violet-600 dark:text-violet-300">{clientInfo?.onboardedUsers || 0} / 50 Clientes</span>
+                  </div>
+                  <div className="w-full bg-violet-100 dark:bg-slate-800 h-3.5 rounded-full overflow-hidden">
+                    <div className="bg-gradient-to-r from-violet-600 to-emerald-500 h-full transition-all duration-1000" style={{ width: `${Math.min(((clientInfo?.onboardedUsers || 0) / 50) * 100, 100)}%` }}></div>
+                  </div>
+                  <p className="text-xs text-slate-500 dark:text-slate-300 mt-3">
+                    {(clientInfo?.onboardedUsers || 0) >= 50
+                      ? "✓ ¡Meta alcanzada! Disfrutas del 3% de comisión reducida permanente en tu comercio."
+                      : "Afilia a 50 clientes con tu QR oficial de mostrador y reduce automáticamente tu comisión del 5% al 3% permanente."}
+                  </p>
                 </div>
-                <div className="w-full bg-violet-100 h-4 rounded-full overflow-hidden placeholder:text-slate-400">
-                  <div className="bg-violet-600 h-full transition-all duration-1000" style={{ width: `${Math.min(((clientInfo?.onboardedUsers || 0) / 50) * 100, 100)}%` }}></div>
+                <div className="w-28 h-28 bg-white kfs-keep-light border border-violet-200 rounded-xl flex items-center justify-center flex-shrink-0 text-center relative p-2.5 shadow-sm">
+                  <img src={`https://api.qrserver.com/v1/create-qr-code/?size=150x150&data=${encodeURIComponent(getAppBaseUrl() + '/nitro/' + resolvedStoreSlug)}`} alt="QR Oficial Tienda" className="w-full h-full object-contain rounded-lg" />
                 </div>
-                <p className="text-xs text-slate-500 mt-3">
-                  Logra que 50 clientes se afilien usando tu código o QR y tu comisión B2B se reducirá automáticamente al 3% de forma permanente.
-                </p>
               </div>
-              <div className="w-32 h-32 bg-white border border-violet-200 rounded-xl flex items-center justify-center flex-shrink-0 text-center relative p-3 shadow-sm">
-                <div className="text-center w-full h-full">
-                  <img src={`https://api.qrserver.com/v1/create-qr-code/?size=150x150&data=${encodeURIComponent(getAppBaseUrl() + '/#landing?ref=' + currentUser.id)}`} alt="Tu QR" className="w-full h-full object-contain rounded-lg" />
-                </div>
-              </div>
-            </div>
+            )}
             
-            <OracleInsightCard role="owner" data={{ topProduct: "Combo Kreatek" }} />
+            {interfaceMode === "pro" && (
+              <OracleInsightCard role="owner" clientId={clientInfo?.id || currentUser?.id} />
+            )}
           </div>
         )}
 
@@ -1245,16 +1435,42 @@ export const ClientDashboard = ({ db, setDb, currentUser, addProduct, addExpense
                     }`} />
                 </button>
               </div>
-              <div className="space-y-2">
+              <div className="space-y-2.5">
                 <p className="text-[10px] font-bold text-slate-500 uppercase tracking-widest">Horario de Atención</p>
                 {['Lun-Vie', 'Sáb', 'Dom'].map(day => (
                   <div key={day} className="flex items-center gap-2">
                     <span className="text-xs font-bold text-slate-600 w-14">{day}</span>
-                    <input type="time" defaultValue="08:00" className="bg-white border border-violet-200 shadow-sm rounded-lg px-2 py-1 text-xs flex-1 text-violet-950" />
+                    <input
+                      type="time"
+                      value={businessHours[day]?.open || "08:00"}
+                      onChange={(e) => setBusinessHours((prev) => ({
+                        ...prev,
+                        [day]: { open: e.target.value, close: prev[day]?.close || "18:00" }
+                      }))}
+                      className="bg-white border border-violet-200 shadow-sm rounded-lg px-2 py-1.5 text-xs flex-1 text-violet-950 font-mono"
+                    />
                     <span className="text-xs text-slate-400">–</span>
-                    <input type="time" defaultValue="18:00" className="bg-white border border-violet-200 shadow-sm rounded-lg px-2 py-1 text-xs flex-1 text-violet-950" />
+                    <input
+                      type="time"
+                      value={businessHours[day]?.close || "18:00"}
+                      onChange={(e) => setBusinessHours((prev) => ({
+                        ...prev,
+                        [day]: { open: prev[day]?.open || "08:00", close: e.target.value }
+                      }))}
+                      className="bg-white border border-violet-200 shadow-sm rounded-lg px-2 py-1.5 text-xs flex-1 text-violet-950 font-mono"
+                    />
                   </div>
                 ))}
+                <button
+                  type="button"
+                  onClick={() => {
+                    updateBusinessConfig(currentUser.id, { businessHours });
+                    showToast("Horario comercial guardado y sincronizado con tu tienda.", "success");
+                  }}
+                  className="w-full mt-2 bg-violet-600 hover:bg-violet-700 text-white py-2.5 rounded-xl font-black text-xs transition-all cursor-pointer border-none shadow-md shadow-violet-600/20"
+                >
+                  Guardar Horario Comercial
+                </button>
               </div>
             </div>
 
@@ -1349,7 +1565,7 @@ export const ClientDashboard = ({ db, setDb, currentUser, addProduct, addExpense
         )}
 
         {/* Manuals Section for Client (Owner) */}
-        {activeTab === 'resumen' && (
+        {activeTab === 'resumen' && interfaceMode === "pro" && (
           <div className="bg-gradient-to-r from-violet-950 to-violet-900 text-white p-6 md:p-8 rounded-[2rem] shadow-xl shadow-violet-900/20 relative overflow-hidden border border-violet-800">
             <h3 className="text-xl font-black mb-6">Centro de Aprendizaje (Dueño de Negocio)</h3>
             <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
@@ -1369,37 +1585,43 @@ export const ClientDashboard = ({ db, setDb, currentUser, addProduct, addExpense
           </div>
         )}
 
-        <div className="grid grid-cols-1 md:grid-cols-3 gap-4 md:gap-6">
+        <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-5 gap-3 md:gap-4">
           {activeTab === 'inventario' && (
             <>
-              <button onClick={() => setShowAddModal(true)} className="bg-white border border-violet-100 p-8 rounded-[2rem] shadow-xl shadow-violet-200/50 hover:shadow-2xl hover:shadow-violet-300/50 flex flex-col items-center justify-center gap-5 transition-all cursor-pointer">
-                <div className="w-16 h-16 bg-violet-50 rounded-full flex items-center justify-center border border-violet-200">
-                  <Package size={32} className="text-violet-600" />
+              <button onClick={() => setShowAddModal(true)} className="bg-white dark:bg-slate-900 border border-violet-100 dark:border-white/10 p-6 rounded-[2rem] shadow-xl shadow-violet-200/40 dark:shadow-black/30 hover:shadow-2xl hover:-translate-y-0.5 flex flex-col items-center justify-center gap-3.5 transition-all cursor-pointer">
+                <div className="w-14 h-14 bg-violet-50 dark:bg-violet-500/15 rounded-full flex items-center justify-center border border-violet-200 dark:border-violet-500/30">
+                  <Package size={26} className="text-violet-600 dark:text-violet-300" />
                 </div>
-                <span className="font-black text-lg text-violet-950">Subir Producto</span>
+                <span className="font-black text-sm sm:text-base text-violet-950 dark:text-white text-center">Subir Producto</span>
               </button>
 
-              <button onClick={() => setShowComboModal(true)} className="bg-gradient-to-br from-amber-500 to-rose-500 text-white p-8 rounded-[2rem] shadow-xl shadow-amber-500/30 hover:shadow-2xl hover:shadow-amber-500/40 flex flex-col items-center justify-center gap-5 transition-all cursor-pointer border-none">
-                <div className="w-16 h-16 bg-white/20 rounded-full flex items-center justify-center">
-                  <Gift size={32} className="text-white" />
+              <button onClick={() => setShowComboModal(true)} className="bg-gradient-to-br from-amber-500 to-rose-500 text-white p-6 rounded-[2rem] shadow-xl shadow-amber-500/30 hover:shadow-2xl hover:-translate-y-0.5 flex flex-col items-center justify-center gap-3.5 transition-all cursor-pointer border-none">
+                <div className="w-14 h-14 bg-white/20 rounded-full flex items-center justify-center">
+                  <Gift size={26} className="text-white" />
                 </div>
-                <span className="font-black text-lg text-white">🎁 Crear Combo / Pack</span>
+                <span className="font-black text-sm sm:text-base text-white text-center">🎁 Crear Combo</span>
               </button>
 
-              <div className="bg-white border border-violet-100 p-8 rounded-[2rem] shadow-xl shadow-violet-200/50 hover:shadow-2xl hover:shadow-violet-300/50 flex flex-col items-center justify-center gap-5 transition-all relative overflow-hidden">
+              <button onClick={() => setActiveTab("cupones")} className="bg-gradient-to-br from-fuchsia-600 to-violet-700 text-white p-6 rounded-[2rem] shadow-xl shadow-fuchsia-600/25 hover:shadow-2xl hover:-translate-y-0.5 flex flex-col items-center justify-center gap-3.5 transition-all cursor-pointer border-none">
+                <div className="w-14 h-14 bg-white/20 rounded-full flex items-center justify-center">
+                  <Tag size={26} className="text-white" />
+                </div>
+                <span className="font-black text-sm sm:text-base text-white text-center">🏷️ Cupones Promo</span>
+              </button>
+
+              <div className="bg-white dark:bg-slate-900 border border-violet-100 dark:border-white/10 p-6 rounded-[2rem] shadow-xl shadow-violet-200/40 dark:shadow-black/30 hover:shadow-2xl hover:-translate-y-0.5 flex flex-col items-center justify-center gap-3.5 transition-all relative overflow-hidden">
                 <input type="file" accept=".csv" ref={fileInputRef} onChange={handleCSVUpload} className="hidden" />
-                <div className="w-16 h-16 bg-emerald-50 rounded-full flex items-center justify-center border border-emerald-200">
-                  <DownloadCloud size={32} className="text-emerald-500" />
+                <div className="w-14 h-14 bg-emerald-50 dark:bg-emerald-500/15 rounded-full flex items-center justify-center border border-emerald-200 dark:border-emerald-500/30">
+                  <DownloadCloud size={26} className="text-emerald-500" />
                 </div>
-                <button onClick={() => fileInputRef.current?.click()} className="font-black text-lg text-emerald-600 hover:text-emerald-700 transition-colors cursor-pointer text-center leading-tight">Importar Inventario<br /><span className="text-xs font-bold text-slate-400">Desde Excel/CSV</span></button>
+                <button onClick={() => fileInputRef.current?.click()} className="font-black text-sm sm:text-base text-emerald-600 dark:text-emerald-400 hover:text-emerald-700 transition-colors cursor-pointer text-center leading-tight bg-transparent border-none">Importar CSV<br /><span className="text-[11px] font-bold text-slate-400">Desde Excel</span></button>
               </div>
 
-              <button onClick={() => setShowTicketModal(true)} className="bg-gradient-to-br from-violet-600 to-violet-700 text-white p-8 rounded-[2rem] shadow-xl shadow-violet-600/30 border-none hover:shadow-2xl hover:shadow-violet-600/40 flex flex-col items-center justify-center gap-5 transition-all relative overflow-hidden group cursor-pointer">
-                <div className="absolute inset-0 bg-white/5 animate-pulse group-hover:bg-white/10 transition-colors"></div>
-                <div className="w-16 h-16 bg-white/20 rounded-full flex items-center justify-center relative z-10">
-                  <Bell size={32} className="text-white" />
+              <button onClick={() => setShowTicketModal(true)} className="col-span-2 sm:col-span-1 bg-gradient-to-br from-violet-600 to-indigo-700 text-white p-6 rounded-[2rem] shadow-xl shadow-violet-600/30 border-none hover:shadow-2xl hover:-translate-y-0.5 flex flex-col items-center justify-center gap-3.5 transition-all relative overflow-hidden group cursor-pointer">
+                <div className="w-14 h-14 bg-white/20 rounded-full flex items-center justify-center relative z-10">
+                  <Bell size={26} className="text-white" />
                 </div>
-                <span className="font-black text-lg text-white relative z-10">Help Desk (Tickets)</span>
+                <span className="font-black text-sm sm:text-base text-white relative z-10 text-center">Soporte Directo</span>
               </button>
             </>
           )}
@@ -1410,36 +1632,39 @@ export const ClientDashboard = ({ db, setDb, currentUser, addProduct, addExpense
           <LowStockAlertsWidget products={myProducts} />
         )}
 
-        {activeTab === 'resumen' && (
+        {activeTab === 'resumen' && interfaceMode === "pro" && (
           <div className="grid grid-cols-1 lg:grid-cols-2 gap-4 md:gap-6">
-            <div className="bg-white p-6 md:p-8 rounded-[2rem] shadow-xl shadow-violet-200/50 border border-violet-100 h-full">
-              <h3 className="font-black text-xl text-violet-950 mb-6 flex items-center gap-2"><TrendingUp className="text-violet-500" /> Rendimiento de Ventas</h3>
+            <div className="bg-white dark:bg-slate-900 p-6 md:p-8 rounded-[2rem] shadow-xl shadow-violet-200/50 dark:shadow-black/30 border border-violet-100 dark:border-white/10 h-full">
+              <h3 className="font-black text-xl text-violet-950 dark:text-white mb-6 flex items-center gap-2"><TrendingUp className="text-violet-500" /> Rendimiento de Ventas</h3>
               <div className="h-64 w-full">
                 <ResponsiveContainer width="100%" height="100%">
                   <AreaChart data={clientChartData}>
                     <defs>
                       <linearGradient id="colorClientSales" x1="0" y1="0" x2="0" y2="1">
-                        <stop offset="5%" stopColor="#0284c7" stopOpacity={0.5}/>
-                        <stop offset="95%" stopColor="#0284c7" stopOpacity={0}/>
+                        <stop offset="5%" stopColor="#8B5CF6" stopOpacity={0.45}/>
+                        <stop offset="95%" stopColor="#8B5CF6" stopOpacity={0}/>
                       </linearGradient>
                     </defs>
-                    <XAxis dataKey="name" fontSize={10} stroke="#cbd5e1" />
-                    <Tooltip contentStyle={{ borderRadius: '16px', border: '1px solid #e0f2fe', boxShadow: '0 10px 15px -3px rgba(186, 230, 253, 0.5)' }} />
-                    <Area type="monotone" dataKey="amount" stroke="#0284c7" strokeWidth={4} fill="url(#colorClientSales)" />
+                    <XAxis dataKey="name" fontSize={10} stroke="#94a3b8" />
+                    <Tooltip contentStyle={{ borderRadius: '16px', border: '1px solid #ddd6fe', boxShadow: '0 10px 15px -3px rgba(139, 92, 246, 0.2)' }} />
+                    <Area type="monotone" dataKey="amount" stroke="#8B5CF6" strokeWidth={3.5} fill="url(#colorClientSales)" />
                   </AreaChart>
                 </ResponsiveContainer>
               </div>
             </div>
-            <div className="bg-white p-6 md:p-8 rounded-[2rem] shadow-xl shadow-violet-200/50 border border-violet-100 h-full flex flex-col">
-              <h3 className="text-xl font-black text-violet-950 mb-6 flex items-center gap-2"><Star className="text-amber-400" /> Productos Estrella</h3>
-              <div className="space-y-4">
+            <div className="bg-white dark:bg-slate-900 p-6 md:p-8 rounded-[2rem] shadow-xl shadow-violet-200/50 dark:shadow-black/30 border border-violet-100 dark:border-white/10 h-full flex flex-col">
+              <h3 className="text-xl font-black text-violet-950 dark:text-white mb-6 flex items-center gap-2"><Star className="text-amber-400" /> Productos Estrella</h3>
+              <div className="space-y-3">
                 {myProducts.slice(0, 4).map((p: any, i: number) => (
-                  <div key={i} className="flex justify-between items-center bg-violet-50 border border-violet-100 p-4 rounded-xl">
-                    <div className="flex items-center gap-3">
-                      <div className="bg-violet-200 text-violet-700 font-black h-8 w-8 rounded-full flex items-center justify-center">#{i + 1}</div>
-                      <span className="font-bold text-violet-950">{p.name}</span>
+                  <div key={i} className="flex justify-between items-center bg-violet-50 dark:bg-slate-800/80 border border-violet-100 dark:border-white/10 p-3.5 rounded-xl">
+                    <div className="flex items-center gap-3 min-w-0">
+                      <div className="bg-violet-200 dark:bg-violet-500/25 text-violet-700 dark:text-violet-300 font-black h-8 w-8 rounded-full flex items-center justify-center shrink-0 text-xs">#{i + 1}</div>
+                      {(p.image || p.imgUrl) && (
+                        <img src={p.image || p.imgUrl} alt={p.name} className="w-9 h-9 rounded-lg bg-white kfs-keep-light p-0.5 object-contain border border-slate-200 shrink-0" />
+                      )}
+                      <span className="font-bold text-violet-950 dark:text-white text-sm truncate">{p.name}</span>
                     </div>
-                    <span className="font-black text-violet-600">{formatUSD(p.priceUSD)}</span>
+                    <span className="font-black text-violet-600 dark:text-emerald-400 font-mono shrink-0 ml-2">{formatUSD(p.priceUSD)}</span>
                   </div>
                 ))}
                 {myProducts.length === 0 && <p className="text-slate-400 text-sm font-bold">Aún no hay productos.</p>}
@@ -1447,29 +1672,13 @@ export const ClientDashboard = ({ db, setDb, currentUser, addProduct, addExpense
             </div>
           </div>
         )}
-        {activeTab === 'resumen' && (
-            <div className="bg-gradient-to-r from-violet-600 to-violet-700 text-white p-6 md:p-8 rounded-[2rem] shadow-xl shadow-violet-600/30 relative overflow-hidden border border-violet-500 h-full">
-              <h3 className="font-black text-xl mb-2 flex items-center gap-2"><Activity className="text-violet-200" /> Kreatek Insights (IA)</h3>
-              <p className="text-xs text-violet-200 mb-6">Motor de predicción de inventario activo.</p>
-              <div className="space-y-4">
-                <div className="bg-white/20 border border-white/20 rounded-xl p-4 flex gap-4 shadow-sm">
-                  <span className="text-2xl">🤖</span>
-                  <p className="text-sm text-white">He analizado tus productos estrella. Te sugiero aumentar un 5% el precio del producto top 1, la rotación soporta el margen.</p>
-                </div>
-                <div className="bg-white/20 border border-white/20 rounded-xl p-4 flex gap-4 shadow-sm">
-                  <span className="text-2xl">⚡</span>
-                  <p className="text-sm text-white">Tus ventas en horario matutino cayeron un 12%. Te sugiero lanzar un SMS Push "Oferta Mañanera" desde {KFS_BRAND.modules.marketplace}.</p>
-                </div>
-              </div>
-            </div>
-        )}
 
-        {activeTab === 'resumen' && (() => {
+        {activeTab === 'resumen' && interfaceMode === "pro" && (() => {
           const sub = clientInfo.subscription || {};
           const startDate = sub.contract_start_date || clientInfo.createdAt || clientInfo.created_at;
           const isWithin7Days = sub.is_trial_active ?? (startDate ? Date.now() <= new Date(startDate).getTime() + 7 * 24 * 60 * 60 * 1000 : false);
           const isCancellationPending = !!sub.cancellation_pending;
-          const monthlyFee = sub.monthly_fee_usd || 100.00;
+          const monthlyFee = activeMonthlyPlanFeeUSD;
           const contractDays = sub.contract_duration_days || 90;
           const billingDay = sub.billing_day_of_month || 5;
 
@@ -1480,12 +1689,12 @@ export const ClientDashboard = ({ db, setDb, currentUser, addProduct, addExpense
                   {/* Commercial Contract Banner */}
                   <div className="bg-slate-900 text-white p-4 rounded-2xl border border-violet-800/40 space-y-3">
                     <div className="flex flex-col sm:flex-row justify-between items-start sm:items-center gap-2">
-                      <div className="flex items-center gap-2">
-                        <span className="text-[10px] font-black uppercase px-2.5 py-0.5 bg-violet-600/30 text-violet-300 border border-violet-500/30 rounded-full">
-                          Contrato Comercial B2B (${monthlyFee} USD/Mes)
+                      <div className="flex items-center gap-2 flex-wrap">
+                        <span className="text-[10px] font-black uppercase px-2.5 py-0.5 bg-amber-500/20 text-amber-300 border border-amber-500/30 rounded-full">
+                          🔥 Oferta Exclusiva (${monthlyFee.toFixed(0)} USD/Mes · {businessPreset === "AXIS-ONLY" ? "Solo Digital" : "Todo Incluido"})
                         </span>
                         <span className="text-[10px] font-black text-slate-400 font-mono">
-                          Duración: {contractDays} Días
+                          Ciclo: {contractDays} Días
                         </span>
                       </div>
                       <span className="text-[10px] font-black uppercase px-2.5 py-0.5 rounded-full bg-emerald-500/20 text-emerald-400 border border-emerald-500/30">
@@ -1500,8 +1709,8 @@ export const ClientDashboard = ({ db, setDb, currentUser, addProduct, addExpense
                           <p className="text-xs font-bold text-violet-200 flex items-center gap-1.5">
                             🛡️ Ventana de Garantía Activa (7 Días Continuos)
                           </p>
-                          <p className="text-[10px] text-slate-400 mt-0.5">
-                            Cláusula Tercera: Puedes solicitar cancelación con reembolso íntegro de $100 USD sin pérdida de registros.
+                          <p className="text-[11px] text-slate-300 mt-0.5">
+                            Cláusula Tercera: Puedes solicitar cancelación con reembolso íntegro de ${monthlyFee.toFixed(2)} USD sin pérdida de registros.
                           </p>
                         </div>
                         <button
@@ -1518,9 +1727,9 @@ export const ClientDashboard = ({ db, setDb, currentUser, addProduct, addExpense
                         <span className="text-xl">⏳</span>
                         <div>
                           <p className="text-xs font-bold text-rose-300">
-                            Solicitud de Garantía Enviada (TAG: REEMBOLSO_GARANTIZADO_100_USD)
+                            Solicitud de Garantía Enviada (${monthlyFee.toFixed(2)} USD)
                           </p>
-                          <p className="text-[10px] text-rose-200/70">
+                          <p className="text-[11px] text-rose-200/80">
                             Ticket de conciliación prioritario en revisión por KFS Central. Tu base de datos y operaciones continúan protegidas.
                           </p>
                         </div>
@@ -1543,8 +1752,10 @@ export const ClientDashboard = ({ db, setDb, currentUser, addProduct, addExpense
                     />
                   </div>
                   <div className="flex gap-2">
-                    <button onClick={() => setShowPayoutModal(true)} className="w-1/2 bg-white/10 text-white font-black py-2 rounded-xl cursor-pointer hover:bg-white/20 transition-colors border border-white/10 text-xs">Retirar Fondos (Liquidación B2B)</button>
-                    <button onClick={() => processMonthlyBilling(currentUser.id)} className="w-1/2 bg-red-500/20 text-red-400 font-bold py-2 rounded-xl border border-red-500/30 text-[10px] cursor-pointer hover:bg-red-500/30">Simular Cobro Mensual ($100)</button>
+                    <button onClick={() => setShowPayoutModal(true)} className={`${(clientInfo.isDemoUser || currentUser?.isDemoUser || currentUser?.isImpersonated) ? "w-1/2" : "w-full"} bg-white/10 text-white font-black py-2.5 rounded-xl cursor-pointer hover:bg-white/20 transition-colors border border-white/10 text-xs`}>Retirar Fondos (Liquidación B2B)</button>
+                    {(clientInfo.isDemoUser || currentUser?.isDemoUser || currentUser?.isImpersonated) && (
+                      <button onClick={() => processMonthlyBilling(currentUser.id)} className="w-1/2 bg-amber-500/20 text-amber-300 font-bold py-2.5 rounded-xl border border-amber-500/30 text-[11px] cursor-pointer hover:bg-amber-500/30">⚡ Demo: Simular Ciclo (${monthlyFee.toFixed(0)} USD)</button>
+                    )}
                   </div>
                 </div>
               </UniversalWalletWidget>
@@ -1594,84 +1805,24 @@ export const ClientDashboard = ({ db, setDb, currentUser, addProduct, addExpense
         )}
 
         {activeTab === 'config' && (
-          <div className="bg-white p-6 md:p-8 rounded-[2rem] shadow-xl shadow-violet-200/50 border border-violet-100 relative overflow-hidden w-full">
-            <div className="absolute top-0 right-0 w-40 h-40 bg-violet-50 rounded-bl-[100px] -z-10"></div>
-            <div className="flex flex-col md:flex-row justify-between md:items-center gap-4 mb-6 border-b border-violet-100 pb-4">
-              <h3 className="font-black text-xl text-violet-950 flex items-center gap-2"><DollarSign className="text-violet-600" /> Datos Oficiales de Liquidación {KFS_BRAND.productAcronym}</h3>
-              <span className="bg-violet-50 text-violet-600 text-xs font-black px-3 py-1 rounded-full uppercase tracking-wider border border-violet-100">Transferencia Directa</span>
+          <div className="bg-white dark:bg-slate-900 p-6 md:p-8 rounded-[2rem] shadow-xl shadow-violet-200/50 dark:shadow-black/30 border border-violet-100 dark:border-white/10 relative overflow-hidden w-full">
+            <div className="flex flex-col md:flex-row justify-between md:items-center gap-4 mb-6 border-b border-violet-100 dark:border-white/10 pb-4">
+              <h3 className="font-black text-xl text-violet-950 dark:text-white flex items-center gap-2"><DollarSign className="text-violet-600 dark:text-violet-400" /> Datos Oficiales de Liquidación {KFS_BRAND.productAcronym}</h3>
+              <span className="bg-violet-50 dark:bg-violet-500/20 text-violet-600 dark:text-violet-300 text-xs font-black px-3 py-1 rounded-full uppercase tracking-wider border border-violet-100 dark:border-violet-500/30">Transferencia Oficial</span>
             </div>
             <div className="grid grid-cols-1 md:grid-cols-3 gap-6">
-              <div className="flex flex-col bg-slate-50 p-4 rounded-xl border border-violet-100">
-                <span className="text-[10px] text-slate-500 font-black uppercase tracking-widest mb-1">Entidad Bancaria</span>
-                <span className="font-black text-sm text-violet-950">Banco Nacional de Crédito (BNC)</span>
+              <div className="flex flex-col bg-slate-50 dark:bg-slate-800/80 p-4 rounded-xl border border-violet-100 dark:border-white/10">
+                <span className="text-[10px] text-slate-500 dark:text-slate-400 font-black uppercase tracking-widest mb-1">Entidad Bancaria</span>
+                <span className="font-black text-sm text-violet-950 dark:text-white">Banesco (0134)</span>
               </div>
-              <div className="flex flex-col bg-slate-50 p-4 rounded-xl border border-violet-100">
-                <span className="text-[10px] text-slate-500 font-black uppercase tracking-widest mb-1">Teléfono (Pago Móvil)</span>
-                <span className="font-mono font-bold text-sm text-violet-950">0412-7740041</span>
+              <div className="flex flex-col bg-slate-50 dark:bg-slate-800/80 p-4 rounded-xl border border-violet-100 dark:border-white/10">
+                <span className="text-[10px] text-slate-500 dark:text-slate-400 font-black uppercase tracking-widest mb-1">Teléfono (Pago Móvil)</span>
+                <span className="font-mono font-bold text-sm text-violet-950 dark:text-white">0412-2521864</span>
               </div>
-              <div className="flex flex-col bg-slate-50 p-4 rounded-xl border border-violet-100">
-                <span className="text-[10px] text-slate-500 font-black uppercase tracking-widest mb-1">Cédula de Identidad</span>
-                <span className="font-mono font-bold text-sm text-violet-950">V-25.218.648</span>
+              <div className="flex flex-col bg-slate-50 dark:bg-slate-800/80 p-4 rounded-xl border border-violet-100 dark:border-white/10">
+                <span className="text-[10px] text-slate-500 dark:text-slate-400 font-black uppercase tracking-widest mb-1">RIF Oficial</span>
+                <span className="font-mono font-bold text-sm text-violet-950 dark:text-white">J-25218648-9</span>
               </div>
-            </div>
-          </div>
-        )}
-
-        {/* Widget de Cierre y Publicidad para el Dueño */}
-        {activeTab === 'resumen' && businessPreset !== "AXIS-ONLY" && (
-          <div className="bg-gradient-to-br from-violet-900 to-slate-900 text-white p-6 md:p-8 rounded-[2rem] shadow-2xl shadow-violet-900/40 relative overflow-hidden border border-violet-800 animate-fade-in w-full">
-            <div className="absolute top-0 right-0 w-64 h-64 bg-violet-500/10 rounded-full blur-3xl -z-10"></div>
-            <div className="flex flex-col md:flex-row justify-between items-stretch gap-6 relative z-10">
-
-              {/* Columna 1: Liquidación Obligatoria al Cierre */}
-              <div className="flex-1 flex flex-col justify-between p-6 bg-white/5 rounded-2xl border border-white/10 relative">
-                <div className="space-y-2">
-                  <span className="text-violet-300 text-[10px] font-black uppercase tracking-widest block font-mono">Cierre de Caja & Liquidación</span>
-                  <h3 className="text-xl font-black text-white">Pago Requerido al Cierre</h3>
-                  <p className="text-xs text-violet-200/70 leading-relaxed">
-                    Para habilitar la sincronización en la nube de tu terminal el día de mañana, debes liquidar tu balance de comisiones BOS de la jornada actual.
-                  </p>
-                </div>
-                <div className="mt-6 pt-4 border-t border-white/10 flex justify-between items-baseline">
-                  <div>
-                    <span className="text-[10px] text-violet-300 block font-bold">TOTAL A REPORTAR:</span>
-                    <span className="text-3xl font-black text-rose-400 font-mono">{formatUSD(currentUser.kfsFeesOwedUSD || 0)}</span>
-                  </div>
-                  <button
-                    onClick={() => {
-                      window.open(`https://wa.me/584127740041?text=Hola Kreatek, soy el local *${currentUser.company}*. Adjunto comprobante de pago de BOS diario correspondiente a la deuda de *${formatUSD(currentUser.kfsFeesOwedUSD || 0)}*.`, '_blank');
-                      window.dispatchEvent(new CustomEvent('kfs-payment-alert', { detail: { company: currentUser.company, amount: currentUser.kfsFeesOwedUSD } }));
-                      showToast(`Abriendo WhatsApp y notificando a ${KFS_BRAND.productAcronym} Core...`, "success");
-                    }}
-                    className="bg-violet-600 text-white font-black text-xs px-5 py-3 rounded-xl shadow-lg shadow-violet-600/30 hover:scale-105 transition-transform flex items-center gap-1.5 cursor-pointer border-none"
-                  >
-                    <CheckCircle size={14} /> Reportar Pago
-                  </button>
-                </div>
-              </div>
-
-              {/* Columna 2: Inversión en Publicidad del Día Siguiente */}
-              <div className="flex-1 flex flex-col justify-between p-6 bg-emerald-950/40 rounded-2xl border border-emerald-500/20 relative">
-                <div className="space-y-2">
-                  <span className="text-emerald-300 text-[10px] font-black uppercase tracking-widest block font-mono">Plan de Tracción de Tráfico</span>
-                  <h3 className="text-xl font-black text-white">Inversión en Publicidad {KFS_BRAND.productAcronym}</h3>
-                  <p className="text-xs text-emerald-200/70 leading-relaxed">
-                    El oráculo de {KFS_BRAND.productAcronym} OS reinyecta automáticamente el **20% de tu tarifa BOS diaria** en campañas de publicidad geolocalizada mañana.
-                  </p>
-                </div>
-                <div className="mt-6 pt-4 border-t border-emerald-500/20 flex justify-between items-baseline">
-                  <div>
-                    <span className="text-[10px] text-emerald-300 block font-bold">PRESUPUESTO ASIGNADO PARA MAÑANA:</span>
-                    <span className="text-3xl font-black text-emerald-400 font-mono">
-                      {formatUSD((currentUser.kfsFeesOwedUSD || 0) * 0.20)}
-                    </span>
-                  </div>
-                  <span className="bg-emerald-500/20 border border-emerald-500/30 text-emerald-300 text-[9px] font-mono font-black px-2.5 py-1 rounded-full uppercase tracking-wider">
-                    Tráfico Garantizado
-                  </span>
-                </div>
-              </div>
-
             </div>
           </div>
         )}
@@ -1786,40 +1937,51 @@ export const ClientDashboard = ({ db, setDb, currentUser, addProduct, addExpense
           </div>
         )}
         {/* Lógica Empresarial / Analítica */}
-        {activeTab === 'resumen' && (
-          <div className="bg-white p-8 rounded-[2rem] shadow-xl shadow-violet-200/50 border border-violet-100 space-y-6">
-            <div className="flex justify-between items-center border-b border-violet-100 pb-4">
-              <h3 className="font-black text-xl text-violet-950 flex items-center gap-2">
-                📊 Inteligencia de Mercado y Metas {KFS_BRAND.productAcronym}
+        {activeTab === 'resumen' && interfaceMode === "pro" && (
+          <div className="bg-white dark:bg-slate-900 p-6 sm:p-8 rounded-[2rem] shadow-xl shadow-violet-200/50 dark:shadow-black/30 border border-violet-100 dark:border-white/10 space-y-6">
+            <div className="flex justify-between items-center border-b border-violet-100 dark:border-white/10 pb-4">
+              <h3 className="font-black text-xl text-violet-950 dark:text-white flex items-center gap-2">
+                📊 Metas Comerciales y Distribución de Ventas
               </h3>
             </div>
             <div className="grid grid-cols-1 md:grid-cols-3 gap-6">
               <div className="bg-violet-900 text-white p-6 rounded-2xl border border-violet-800 relative overflow-hidden">
                 <div className="absolute top-0 right-0 w-32 h-32 bg-violet-500/10 rounded-full blur-3xl" />
-                <h4 className="text-[10px] font-black uppercase text-violet-300 mb-2 font-mono">Caja & Ganancias Disponibles</h4>
-                <p className="text-3xl font-black mb-1">${formatUSD(currentUser.salesUSD || 0)} <span className="text-sm font-light text-violet-200/70">/ $1,000</span></p>
+                <h4 className="text-[10px] font-black uppercase text-violet-300 mb-2 font-mono">Facturación Acumulada</h4>
+                <p className="text-3xl font-black mb-1">{formatUSD(clientInfo.salesUSD || grossSalesUSD || 0)} <span className="text-sm font-light text-violet-200/70">/ $2,500</span></p>
                 <div className="w-full bg-white/10 h-2 rounded-full overflow-hidden mt-4 mb-4">
-                  <div className="bg-violet-400 h-full" style={{ width: `${Math.min(100, ((currentUser.salesUSD || 0) / 1000) * 100)}%` }} />
+                  <div className="bg-emerald-400 h-full" style={{ width: `${Math.min(100, ((clientInfo.salesUSD || grossSalesUSD || 0) / 2500) * 100)}%` }} />
                 </div>
                 <button
                   onClick={() => setShowPayoutModal(true)}
                   className="w-full py-2 bg-white/10 hover:bg-white/20 text-white rounded-lg text-xs font-black uppercase tracking-wider transition-colors cursor-pointer border border-white/10"
                 >
-                  Solicitar Retiro
+                  Solicitar Liquidación
                 </button>
               </div>
-              <div className="bg-slate-50 p-6 rounded-2xl border border-violet-100">
-                <h4 className="text-[10px] font-black uppercase text-slate-500 mb-2 font-mono">Categorías Fuertes</h4>
-                <ul className="space-y-2 mt-4 text-sm font-bold text-violet-950">
-                  <li className="flex justify-between items-center"><span>Alimentos</span> <span className="text-violet-600">74%</span></li>
-                  <li className="flex justify-between items-center"><span>Bebidas</span> <span className="text-violet-600">20%</span></li>
-                  <li className="flex justify-between items-center"><span>Limpieza</span> <span className="text-violet-600">6%</span></li>
+              <div className="bg-slate-50 dark:bg-slate-800/80 p-6 rounded-2xl border border-violet-100 dark:border-white/10">
+                <h4 className="text-[10px] font-black uppercase text-slate-500 dark:text-slate-400 mb-2 font-mono">Categorías en Catálogo</h4>
+                <ul className="space-y-2 mt-4 text-sm font-bold text-violet-950 dark:text-white">
+                  <li className="flex justify-between items-center"><span>Alimentos y Despensa</span> <span className="text-violet-600 dark:text-violet-300">{myProducts.filter((p: any) => p.category === "Alimentos").length} items</span></li>
+                  <li className="flex justify-between items-center"><span>Bebidas y Licores</span> <span className="text-violet-600 dark:text-violet-300">{myProducts.filter((p: any) => p.category === "Bebidas" || p.category === "Licores").length} items</span></li>
+                  <li className="flex justify-between items-center"><span>Dulces y Limpieza</span> <span className="text-violet-600 dark:text-violet-300">{myProducts.filter((p: any) => p.category === "Dulces" || p.category === "Limpieza").length} items</span></li>
                 </ul>
               </div>
-              <div className="bg-rose-50 p-6 rounded-2xl border border-rose-100">
-                <h4 className="text-[10px] font-black uppercase text-rose-500 mb-2 font-mono">Fuga de Capital Detectada</h4>
-                <p className="text-xs text-rose-700 mt-2">{KFS_BRAND.productAcronym} Oracle™ ha detectado que no tienes productos en la categoría <strong>'Higiene Personal'</strong>. Estás perdiendo aproximadamente un 15% de ventas combinadas ante tu competencia local.</p>
-                <button className="mt-4 text-xs font-black text-rose-600 hover:underline uppercase tracking-wider cursor-pointer">Poblar Catálogo →</button>
+              <div className="bg-emerald-50 dark:bg-emerald-950/30 p-6 rounded-2xl border border-emerald-200 dark:border-emerald-500/30 flex flex-col justify-between">
+                <div>
+                  <h4 className="text-[10px] font-black uppercase text-emerald-700 dark:text-emerald-300 mb-2 font-mono">Vitrina Online Conectada</h4>
+                  <p className="text-xs text-slate-700 dark:text-slate-200 mt-2 leading-relaxed">
+                    Tu catálogo activo ({myProducts.length} productos) está sincronizado en vivo con tu tienda pública y conversión BCV automática.
+                  </p>
+                </div>
+                <a
+                  href={`/nitro/${resolvedStoreSlug}`}
+                  target="_blank"
+                  rel="noreferrer"
+                  className="mt-4 inline-flex items-center gap-1 text-xs font-black text-emerald-700 dark:text-emerald-300 hover:underline uppercase tracking-wider no-underline"
+                >
+                  Abrir Mi Tienda Online ↗
+                </a>
               </div>
             </div>
           </div>
@@ -1844,7 +2006,7 @@ export const ClientDashboard = ({ db, setDb, currentUser, addProduct, addExpense
                 <div className="bg-black/20 p-4 rounded-xl border border-white/5">
                   <span className="text-[10px] text-violet-300 uppercase block font-bold">Mensualidad del Sistema</span>
                   <span className="text-lg font-black text-white mt-1 block">
-                    ${clientInfo.subscription?.costUSD || 6} USD <span className="text-xs font-normal text-violet-300">/mes</span>
+                    ${activeMonthlyPlanFeeUSD.toFixed(2)} USD <span className="text-xs font-normal text-violet-300">/mes</span>
                   </span>
                 </div>
                 <div className="bg-black/20 p-4 rounded-xl border border-white/5">
@@ -2131,7 +2293,7 @@ export const ClientDashboard = ({ db, setDb, currentUser, addProduct, addExpense
                               )}
                             </td>
                             <td className="py-3 px-2">
-                              <span className="inline-flex items-center gap-1.5 bg-emerald-50 text-emerald-700 px-2 py-1 rounded-full font-black text-[8px] uppercase tracking-wider border border-emerald-200">
+                              <span className="inline-flex items-center gap-1.5 bg-emerald-50 text-emerald-700 px-2.5 py-1 rounded-full font-black text-[10px] uppercase tracking-wider border border-emerald-200">
                                 <span className="relative flex h-1.5 w-1.5">
                                   <span className="animate-ping absolute inline-flex h-full w-full rounded-full bg-emerald-400 opacity-75"></span>
                                   <span className="relative inline-flex rounded-full h-1.5 w-1.5 bg-emerald-500"></span>
@@ -2261,12 +2423,16 @@ export const ClientDashboard = ({ db, setDb, currentUser, addProduct, addExpense
                   <div className="lg:col-span-2 space-y-4">
                     {myOrders.map((order: any) => {
                       const product = db.products.find((p: any) => p.id === order.productId);
+                      const orderTitle =
+                        Array.isArray(order.items) && order.items.length > 1
+                          ? `${order.items[0]?.name || "Pedido"} (+${order.items.length - 1} productos más)`
+                          : product?.name || order.items?.[0]?.name || "Pedido Tienda Web";
                       return (
-                        <div key={order.id} className="flex flex-col md:flex-row justify-between items-start md:items-center p-5 bg-white rounded-2xl border border-amber-100 shadow-sm gap-4 animate-fade-in">
+                        <div key={order.id} className="flex flex-col md:flex-row justify-between items-start md:items-center p-5 bg-white dark:bg-slate-900 rounded-2xl border border-amber-100 dark:border-amber-500/30 shadow-sm gap-4 animate-fade-in">
                           <div>
-                            <span className="bg-amber-100 text-amber-700 text-[10px] font-black px-2 py-1 rounded-full uppercase tracking-wider mb-2 inline-block">Pendiente</span>
-                            <h4 className="font-bold text-violet-950">{product?.name || "Producto Desconocido"}</h4>
-                            <p className="text-sm text-slate-500 font-mono mt-1">Ref: <span className="font-bold text-slate-900">{order.paymentReference}</span> | Método: {order.paymentMethod}</p>
+                            <span className="bg-amber-100 dark:bg-amber-500/20 text-amber-700 dark:text-amber-300 text-[10px] font-black px-2 py-1 rounded-full uppercase tracking-wider mb-2 inline-block">Pendiente de Validar</span>
+                            <h4 className="font-bold text-violet-950 dark:text-white">{orderTitle}</h4>
+                            <p className="text-sm text-slate-500 dark:text-slate-300 font-mono mt-1">Ref: <span className="font-bold text-slate-900 dark:text-amber-300">{order.paymentReference}</span> | Método: {order.paymentMethod}</p>
                             {order.customerName && (
                               <p className="text-xs text-slate-600 font-bold mt-1">
                                 Cliente: {order.customerName} {order.customerRif && `(${order.customerRif})`}
@@ -2415,9 +2581,9 @@ export const ClientDashboard = ({ db, setDb, currentUser, addProduct, addExpense
             )}
 
             {/* Gestión y Edición de Productos Publicados */}
-            <div className="bg-white p-8 rounded-[2rem] shadow-xl shadow-violet-200/50 border border-violet-100 space-y-6">
-              <div className="flex flex-col sm:flex-row justify-between items-start sm:items-center border-b border-violet-100 pb-4 gap-3">
-                <h3 className="font-black text-xl text-violet-950 flex items-center gap-2">
+            <div className="bg-white dark:bg-slate-900 p-6 sm:p-8 rounded-[2rem] shadow-xl shadow-violet-200/50 dark:shadow-black/30 border border-violet-100 dark:border-white/10 space-y-6">
+              <div className="flex flex-col sm:flex-row justify-between items-start sm:items-center border-b border-violet-100 dark:border-white/10 pb-4 gap-3">
+                <h3 className="font-black text-xl text-violet-950 dark:text-white flex items-center gap-2">
                   🛍️ Catálogo Activo & Edición de Productos ({myProducts.length})
                 </h3>
                 <div className="flex flex-wrap items-center gap-2">
@@ -2428,7 +2594,16 @@ export const ClientDashboard = ({ db, setDb, currentUser, addProduct, addExpense
                     title="Importar 25 productos venezolanos populares con código, foto y categoría"
                   >
                     <Sparkles size={14} className="fill-slate-950" />
-                    {isImportingStarter ? "Importando..." : "⚡ Cargar 25 Básicos VE"}
+                    {isImportingStarter ? "Importando..." : "⚡ Cargar 65 Básicos VE"}
+                  </button>
+                  <button 
+                    onClick={handleImportFullMasterCatalog} 
+                    disabled={isImportingStarter}
+                    className="px-3.5 py-2 bg-gradient-to-r from-emerald-600 to-teal-600 hover:from-emerald-500 hover:to-teal-500 text-white font-black text-xs rounded-xl transition-all shadow-md cursor-pointer border-none flex items-center gap-1.5 disabled:opacity-50"
+                    title="Importar más de 900 productos con códigos de barra de Venezuela"
+                  >
+                    <Package size={14} className="stroke-[2.5]" />
+                    {isImportingStarter ? "Cargando..." : "📦 Cargar +900 VE"}
                   </button>
                   <button 
                     onClick={() => setShowAddModal(true)} 
@@ -2439,28 +2614,51 @@ export const ClientDashboard = ({ db, setDb, currentUser, addProduct, addExpense
                 </div>
               </div>
 
+              {myProducts.length > 12 && (
+                <div className="flex flex-col sm:flex-row items-stretch sm:items-center justify-between gap-2">
+                  <input
+                    type="search"
+                    value={catalogFilterQuery}
+                    onChange={(e) => {
+                      setCatalogFilterQuery(e.target.value);
+                      setVisibleCatalogLimit(60);
+                    }}
+                    placeholder="🔍 Filtrar catálogo por nombre, código de barras o categoría..."
+                    className="w-full sm:max-w-md px-3.5 py-2 bg-slate-50 border border-violet-200 rounded-xl text-xs font-semibold text-slate-900 focus:outline-none focus:border-violet-500"
+                  />
+                  <span className="text-xs text-slate-500 font-mono">
+                    Mostrando {displayedProducts.length} de {filteredMyProducts.length}
+                  </span>
+                </div>
+              )}
+
               <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4">
-                {myProducts.map((p: any) => (
-                  <div key={p.id} className="bg-slate-50 border border-violet-100 rounded-2xl p-4 flex flex-col justify-between space-y-3 hover:shadow-md transition-shadow">
+                {displayedProducts.map((p: any) => (
+                  <div key={p.id} className="bg-slate-50 dark:bg-slate-800/80 border border-violet-100 dark:border-white/10 rounded-2xl p-4 flex flex-col justify-between space-y-3 hover:shadow-md transition-shadow">
                     <div className="flex gap-3 items-center">
-                      {p.image ? (
-                        <img src={p.image} alt={p.name} className="w-14 h-14 rounded-xl object-cover border border-slate-200 shrink-0" />
+                      {p.image || p.imgUrl ? (
+                        <img
+                          src={p.image || p.imgUrl}
+                          alt={p.name}
+                          className="w-14 h-14 rounded-xl bg-white kfs-keep-light p-1 object-contain border border-slate-200 shrink-0"
+                          onError={(e: any) => { e.currentTarget.style.display = "none"; }}
+                        />
                       ) : (
-                        <div className="w-14 h-14 bg-violet-100 rounded-xl flex items-center justify-center text-violet-600 font-bold text-xs shrink-0">
-                          📦 Sin Img
+                        <div className="w-14 h-14 bg-violet-100 dark:bg-violet-500/20 rounded-xl flex items-center justify-center text-violet-600 dark:text-violet-300 font-bold text-xs shrink-0">
+                          📦
                         </div>
                       )}
                       <div className="overflow-hidden">
-                        <h4 className="font-bold text-slate-900 text-sm truncate">{p.name}</h4>
-                        <span className="text-[10px] bg-violet-100 text-violet-700 font-bold px-2 py-0.5 rounded-md inline-block mt-0.5">
+                        <h4 className="font-bold text-slate-900 dark:text-white text-sm truncate">{p.name}</h4>
+                        <span className="text-[10px] bg-violet-100 dark:bg-violet-500/20 text-violet-700 dark:text-violet-300 font-bold px-2 py-0.5 rounded-md inline-block mt-0.5">
                           {p.category || "General"}
                         </span>
-                        <p className="text-xs text-slate-500 font-mono mt-1">Stock: <span className="font-bold text-slate-900">{p.stock}</span> unids</p>
+                        <p className="text-xs text-slate-500 dark:text-slate-400 font-mono mt-1">Stock: <span className="font-bold text-slate-900 dark:text-white">{p.stock}</span> unids</p>
                       </div>
                     </div>
 
-                    <div className="flex justify-between items-center pt-2 border-t border-slate-200">
-                      <span className="font-black text-emerald-600 text-base font-mono">${(p.priceUSD || 0).toFixed(2)} USD</span>
+                    <div className="flex justify-between items-center pt-2 border-t border-slate-200 dark:border-white/10">
+                      <span className="font-black text-emerald-600 dark:text-emerald-400 text-base font-mono">${(p.priceUSD || 0).toFixed(2)} USD</span>
                       <div className="flex items-center gap-1.5">
                         <button 
                           data-testid={`inventory-product-${p.id}`}
@@ -2495,7 +2693,14 @@ export const ClientDashboard = ({ db, setDb, currentUser, addProduct, addExpense
                         disabled={isImportingStarter}
                         className="px-6 py-3 bg-amber-500 hover:bg-amber-400 text-slate-950 font-black text-xs rounded-xl shadow-lg shadow-amber-500/30 transition-all cursor-pointer border-none flex items-center gap-2"
                       >
-                        <Sparkles size={16} /> {isImportingStarter ? "Cargando..." : "⚡ Cargar 25 Básicos con 1 Clic"}
+                        <Sparkles size={16} /> {isImportingStarter ? "Cargando..." : "⚡ Cargar 65 Básicos con 1 Clic"}
+                      </button>
+                      <button
+                        onClick={handleImportFullMasterCatalog}
+                        disabled={isImportingStarter}
+                        className="px-6 py-3 bg-gradient-to-r from-emerald-600 to-teal-600 hover:from-emerald-500 hover:to-teal-500 text-white font-black text-xs rounded-xl shadow-lg shadow-emerald-500/30 transition-all cursor-pointer border-none flex items-center gap-2"
+                      >
+                        <Package size={16} /> {isImportingStarter ? "Cargando..." : "📦 Importar Catálogo Maestro (+900 Productos VE)"}
                       </button>
                       <button
                         onClick={() => setShowAddModal(true)}
@@ -2507,6 +2712,17 @@ export const ClientDashboard = ({ db, setDb, currentUser, addProduct, addExpense
                   </div>
                 )}
               </div>
+              {filteredMyProducts.length > visibleCatalogLimit && (
+                <div className="pt-2 text-center">
+                  <button
+                    type="button"
+                    onClick={() => setVisibleCatalogLimit((prev) => prev + 60)}
+                    className="px-5 py-2.5 bg-violet-100 hover:bg-violet-200 text-violet-900 font-black text-xs rounded-xl transition-colors cursor-pointer border border-violet-200"
+                  >
+                    Cargar 60 productos más ({filteredMyProducts.length - visibleCatalogLimit} restantes)
+                  </button>
+                </div>
+              )}
             </div>
 
             <div className="bg-white p-8 rounded-[2rem] shadow-xl shadow-violet-200/50 border border-violet-100">
@@ -2634,18 +2850,27 @@ export const ClientDashboard = ({ db, setDb, currentUser, addProduct, addExpense
             )}
 
             <div>
-              <h3 className="font-black text-xl text-violet-950 mb-6 pl-2">Inventario en {KFS_BRAND.modules.marketplace}</h3>
+              <h3 className="font-black text-xl text-violet-950 dark:text-white mb-6 pl-2">Inventario en {KFS_BRAND.modules.marketplace}</h3>
               <div className="grid grid-cols-1 min-[400px]:grid-cols-2 md:grid-cols-4 gap-4">
-                {myProducts.map((p: any) => {
+                {displayedProducts.map((p: any) => {
                   const hasCost = p.costUSD !== undefined && p.costUSD > 0;
                   const margin = hasCost ? ((p.priceUSD - p.costUSD) / p.priceUSD) * 100 : 0;
                   const recPrice = hasCost ? p.costUSD / 0.65 : 0;
                   const marginVulnerable = hasCost && p.priceUSD < recPrice - 0.01;
 
                   return (
-                    <div key={p.id} className={`bg-white rounded-2xl shadow-sm overflow-hidden border transition-all ${marginVulnerable ? "border-rose-200 shadow-[0_0_15px_rgba(244,63,94,0.05)]" : "border-violet-100"}`}>
-                      <div className="aspect-square bg-slate-100 w-full overflow-hidden relative">
-                        <img src={p.image} alt={p.name} className="w-full h-full object-cover" />
+                    <div key={p.id} className={`bg-white dark:bg-slate-900 rounded-2xl shadow-sm overflow-hidden border transition-all ${marginVulnerable ? "border-rose-200 dark:border-rose-500/40" : "border-violet-100 dark:border-white/10"}`}>
+                      <div className="aspect-square bg-white kfs-keep-light p-3 w-full overflow-hidden relative flex items-center justify-center border-b border-slate-100">
+                        {p.image || p.imgUrl ? (
+                          <img
+                            src={p.image || p.imgUrl}
+                            alt={p.name}
+                            className="w-full h-full object-contain"
+                            onError={(e: any) => { e.currentTarget.style.display = "none"; }}
+                          />
+                        ) : (
+                          <Package size={36} className="text-slate-300" />
+                        )}
                         {marginVulnerable && (
                           <span className="absolute top-2 left-2 bg-rose-600 text-white font-black text-[8px] uppercase tracking-widest px-2.5 py-1 rounded-full animate-pulse shadow-md">
                             ⚠️ Margen Vulnerado
@@ -2661,43 +2886,43 @@ export const ClientDashboard = ({ db, setDb, currentUser, addProduct, addExpense
                       </div>
                       <div className="p-4 space-y-3">
                         <div>
-                          <h4 className="font-bold text-sm truncate text-violet-950 mb-0.5">{p.name}</h4>
-                          <span className="text-[9px] font-bold text-slate-400 uppercase tracking-widest">{p.category || "General"}</span>
+                          <h4 className="font-bold text-sm truncate text-violet-950 dark:text-white mb-0.5">{p.name}</h4>
+                          <span className="text-[10px] font-bold text-slate-400 uppercase tracking-widest">{p.category || "General"}</span>
                         </div>
 
-                        <div className="grid grid-cols-3 gap-1 bg-violet-50 p-2.5 rounded-xl border border-violet-100 text-[10px] font-mono leading-tight">
-                          <div className="flex flex-col text-slate-500">
+                        <div className="grid grid-cols-3 gap-1 bg-violet-50 dark:bg-slate-800/80 p-2.5 rounded-xl border border-violet-100 dark:border-white/10 text-[10px] font-mono leading-tight">
+                          <div className="flex flex-col text-slate-500 dark:text-slate-400">
                             <span>Precio:</span>
-                            <span className="text-violet-600 font-black">{formatUSD(p.priceUSD)}</span>
+                            <span className="text-violet-600 dark:text-violet-300 font-black">{formatUSD(p.priceUSD)}</span>
                           </div>
-                          <div className="flex flex-col text-slate-500 text-center">
+                          <div className="flex flex-col text-slate-500 dark:text-slate-400 text-center">
                             <span>Costo:</span>
-                            <span className="text-violet-950 font-bold">{hasCost ? formatUSD(p.costUSD) : "N/D"}</span>
+                            <span className="text-violet-950 dark:text-white font-bold">{hasCost ? formatUSD(p.costUSD) : "N/D"}</span>
                           </div>
-                          <div className="flex flex-col text-slate-500 text-right">
+                          <div className="flex flex-col text-slate-500 dark:text-slate-400 text-right">
                             <span>Margen:</span>
-                            <span className={`font-black ${margin >= 35 ? "text-emerald-600" : margin > 0 ? "text-amber-500 animate-pulse" : "text-slate-400"}`}>
+                            <span className={`font-black ${margin >= 35 ? "text-emerald-600 dark:text-emerald-400" : margin > 0 ? "text-amber-500 animate-pulse" : "text-slate-400"}`}>
                               {hasCost ? `${margin.toFixed(1)}%` : "N/D"}
                             </span>
                           </div>
                         </div>
 
                         {marginVulnerable && (
-                          <div className="bg-rose-50/50 border border-rose-100 p-2 rounded-lg text-center space-y-1.5">
-                            <p className="text-[9px] font-bold text-rose-600">Sugerido {KFS_BRAND.productAcronym}: <span className="font-black text-xs">{formatUSD(recPrice)}</span></p>
+                          <div className="bg-rose-50/50 dark:bg-rose-950/30 border border-rose-100 dark:border-rose-500/30 p-2 rounded-lg text-center space-y-1.5">
+                            <p className="text-[10px] font-bold text-rose-600 dark:text-rose-300">Sugerido {KFS_BRAND.productAcronym}: <span className="font-black text-xs">{formatUSD(recPrice)}</span></p>
                             <button
                               onClick={() => shieldMargin(p.id, recPrice)}
-                              className="w-full py-1.5 bg-rose-600 hover:bg-rose-700 text-white text-[9px] font-black uppercase tracking-widest rounded-md shadow transition-colors cursor-pointer"
+                              className="w-full py-1.5 bg-rose-600 hover:bg-rose-700 text-white text-[10px] font-black uppercase tracking-widest rounded-md shadow transition-colors cursor-pointer border-none"
                             >
                               🛡️ Blindar Margen
                             </button>
                           </div>
                         )}
 
-                        <div className="flex justify-between items-center pt-1 border-t border-violet-100 mt-2">
+                        <div className="flex justify-between items-center pt-1 border-t border-violet-100 dark:border-white/10 mt-2">
                           <div>
-                            <p className="text-violet-950 font-black text-sm">{formatUSD(p.priceUSD)}</p>
-                            <p className="text-[10px] font-bold text-slate-500">Bs. {(p.priceUSD * (rates?.USD || 36.45)).toFixed(2)}</p>
+                            <p className="text-violet-950 dark:text-white font-black text-sm">{formatUSD(p.priceUSD)}</p>
+                            <p className="text-[10px] font-bold text-slate-500 dark:text-slate-400">Bs. {(p.priceUSD * (rates?.USD || 745.64)).toFixed(2)}</p>
                           </div>
                           <span className={`text-[9px] font-bold px-2 py-0.5 rounded-full ${p.stock && p.stock > 0 ? "bg-emerald-50 text-emerald-700 border border-emerald-200" : "bg-rose-50 text-rose-700 border border-rose-200"}`}>
                             {p.stock && p.stock > 0 ? `${p.stock} unids` : "Agotado"}
@@ -2751,14 +2976,34 @@ export const ClientDashboard = ({ db, setDb, currentUser, addProduct, addExpense
                   </div>
                 )}
               </div>
+              {filteredMyProducts.length > visibleCatalogLimit && (
+                <div className="pt-2 text-center">
+                  <button
+                    type="button"
+                    onClick={() => setVisibleCatalogLimit((prev) => prev + 60)}
+                    className="px-5 py-2.5 bg-violet-100 hover:bg-violet-200 text-violet-900 font-black text-xs rounded-xl transition-colors cursor-pointer border border-violet-200"
+                  >
+                    Cargar 60 productos más ({filteredMyProducts.length - visibleCatalogLimit} restantes)
+                  </button>
+                </div>
+              )}
             </div>
           </div>
         )}
         {activeTab === "cupones" && (
           <div className="space-y-8 flex flex-col animate-fade-in relative z-10">
-            <div className="bg-white rounded-[2rem] shadow-xl shadow-violet-200/50 border border-violet-100 p-8">
-              <div className="flex justify-between items-center mb-6">
-                <h3 className="text-xl font-black text-violet-950 flex items-center gap-2"><Tag size={20} className="text-violet-600" /> Mis Códigos de Cupones</h3>
+            <div className="bg-white dark:bg-slate-900 rounded-[2rem] shadow-xl shadow-violet-200/50 dark:shadow-black/40 border border-violet-100 dark:border-white/10 p-6 sm:p-8">
+              <div className="flex flex-wrap justify-between items-center gap-3 mb-6">
+                <div className="flex items-center gap-3">
+                  <button
+                    type="button"
+                    onClick={() => setActiveTab("inventario")}
+                    className="px-3 py-1.5 rounded-xl bg-violet-50 hover:bg-violet-100 text-violet-700 text-xs font-bold flex items-center gap-1 cursor-pointer border border-violet-200"
+                  >
+                    <ChevronLeft size={14} /> Productos
+                  </button>
+                  <h3 className="text-xl font-black text-violet-950 dark:text-white flex items-center gap-2"><Tag size={20} className="text-violet-600" /> Mis Códigos de Cupones</h3>
+                </div>
                 <span className="bg-violet-100 text-violet-700 text-xs font-black px-3 py-1 rounded-full">{(db.coupons || []).filter((c: any) => c.clientId === currentUser.id).length} Cupones</span>
               </div>
               
@@ -3105,70 +3350,75 @@ export const ClientDashboard = ({ db, setDb, currentUser, addProduct, addExpense
           </div>
         )}
 
-        {/* FIXED BOTTOM NAVIGATION */}
-        <div className="fixed bottom-0 inset-x-0 z-40 bg-white/95 backdrop-blur-xl border-t border-violet-100 rounded-t-[2rem] shadow-[0_-10px_40px_rgba(0,0,0,0.08)] safe-pb pb-[max(0.5rem,env(safe-area-inset-bottom))]">
-          <div className="max-w-5xl mx-auto px-4 py-2 sm:py-3 flex justify-around gap-1 items-center relative">
+        {/* FIXED NATIVE BOTTOM NAVIGATION (WEB / PWA / APK) */}
+        <nav aria-label="Navegación principal del comercio" className="fixed bottom-0 inset-x-0 z-40 bg-white/95 dark:bg-slate-900/95 backdrop-blur-xl border-t border-violet-100 dark:border-white/10 rounded-t-[1.75rem] shadow-[0_-10px_40px_rgba(0,0,0,0.12)] safe-pb pb-[max(0.5rem,env(safe-area-inset-bottom))] transition-colors">
+          <div className="max-w-5xl mx-auto px-3 sm:px-4 py-2 sm:py-2.5 flex justify-around gap-1 items-center relative">
             <button
               onClick={() => setActiveTab("resumen")}
-              className="relative flex flex-col items-center justify-center w-16 h-12 cursor-pointer group"
+              className="relative flex flex-col items-center justify-center min-w-[64px] h-12 cursor-pointer group bg-transparent border-none"
             >
-              {activeTab === "resumen" && <span className="absolute -top-3 w-10 h-1 bg-violet-500 rounded-b-full shadow-[0_4px_10px_rgba(56,189,248,0.5)]" />}
-              <div className={`relative transition-all duration-300 ${activeTab === "resumen" ? '-translate-y-1 text-violet-950' : 'text-slate-400 group-hover:text-slate-600'}`}>
-                <Activity size={22} strokeWidth={activeTab === "resumen" ? 2.5 : 2} />
+              {activeTab === "resumen" && <span className="absolute -top-2.5 w-10 h-1 bg-violet-600 dark:bg-violet-400 rounded-b-full shadow-[0_4px_10px_rgba(124,58,237,0.5)]" />}
+              <div className={`relative transition-all duration-300 ${activeTab === "resumen" ? '-translate-y-0.5 text-violet-700 dark:text-violet-300' : 'text-slate-400 dark:text-slate-500 group-hover:text-slate-600 dark:group-hover:text-slate-300'}`}>
+                <Activity size={21} strokeWidth={activeTab === "resumen" ? 2.5 : 2} />
+                {pendingOrdersCount > 0 && (
+                  <span className="absolute -top-1.5 -right-2.5 min-w-[16px] h-4 px-1 rounded-full bg-amber-500 text-slate-950 text-[10px] font-black flex items-center justify-center shadow">
+                    {pendingOrdersCount}
+                  </span>
+                )}
               </div>
-              <span className={`text-[9px] font-bold transition-all duration-300 ${activeTab === "resumen" ? 'opacity-100 text-violet-950' : 'opacity-70 text-slate-400'}`}>Resumen</span>
+              <span className={`text-[11px] font-bold transition-all duration-300 mt-0.5 ${activeTab === "resumen" ? 'opacity-100 text-violet-950 dark:text-white font-black' : 'opacity-80 text-slate-500 dark:text-slate-400'}`}>Resumen</span>
             </button>
 
             {businessPreset !== "AXIS-ONLY" && (
               <button
                 onClick={() => setActiveTab("inventario")}
-                className="relative flex flex-col items-center justify-center w-16 h-12 cursor-pointer group"
+                className="relative flex flex-col items-center justify-center min-w-[64px] h-12 cursor-pointer group bg-transparent border-none"
               >
-                {activeTab === "inventario" && <span className="absolute -top-3 w-10 h-1 bg-violet-500 rounded-b-full shadow-[0_4px_10px_rgba(56,189,248,0.5)]" />}
-                <div className={`relative transition-all duration-300 ${activeTab === "inventario" ? '-translate-y-1 text-violet-950' : 'text-slate-400 group-hover:text-slate-600'}`}>
-                  <Package size={22} strokeWidth={activeTab === "inventario" ? 2.5 : 2} />
+                {activeTab === "inventario" && <span className="absolute -top-2.5 w-10 h-1 bg-violet-600 dark:bg-violet-400 rounded-b-full shadow-[0_4px_10px_rgba(124,58,237,0.5)]" />}
+                <div className={`relative transition-all duration-300 ${activeTab === "inventario" ? '-translate-y-0.5 text-violet-700 dark:text-violet-300' : 'text-slate-400 dark:text-slate-500 group-hover:text-slate-600 dark:group-hover:text-slate-300'}`}>
+                  <Package size={21} strokeWidth={activeTab === "inventario" ? 2.5 : 2} />
                 </div>
-                <span className={`text-[9px] font-bold transition-all duration-300 ${activeTab === "inventario" ? 'opacity-100 text-violet-950' : 'opacity-70 text-slate-400'}`}>Productos</span>
+                <span className={`text-[11px] font-bold transition-all duration-300 mt-0.5 ${activeTab === "inventario" ? 'opacity-100 text-violet-950 dark:text-white font-black' : 'opacity-80 text-slate-500 dark:text-slate-400'}`}>Productos</span>
               </button>
             )}
 
             {/* BOTÓN ELEVADO CENTRAL: CAJA POS DIRECTA */}
             <button
               onClick={() => setView("axis_nitro_pos")}
-              className="relative -top-5 flex flex-col items-center justify-center cursor-pointer group z-50"
+              className="relative -top-5 flex flex-col items-center justify-center cursor-pointer group z-50 bg-transparent border-none"
               title="Abrir Caja POS para Cobrar"
             >
-              <div className="w-14 h-14 rounded-full bg-gradient-to-tr from-emerald-600 to-teal-500 hover:from-emerald-500 hover:to-teal-400 text-white flex items-center justify-center shadow-lg shadow-emerald-500/40 border-4 border-white transition-all transform group-hover:scale-110 active:scale-95">
+              <div className="w-14 h-14 rounded-full bg-gradient-to-tr from-emerald-600 to-teal-500 hover:from-emerald-500 hover:to-teal-400 text-white flex items-center justify-center shadow-lg shadow-emerald-500/40 border-4 border-white dark:border-slate-900 transition-all transform group-hover:scale-110 active:scale-95">
                 <ShoppingCart size={24} className="stroke-[2.5]" />
               </div>
-              <span className="text-[10px] font-black text-emerald-800 tracking-tight mt-0.5 bg-emerald-50 px-2 py-0.5 rounded-full border border-emerald-200 shadow-sm">Caja POS</span>
+              <span className="text-[11px] font-black text-emerald-900 dark:text-emerald-200 tracking-tight mt-0.5 bg-emerald-50 dark:bg-emerald-500/20 px-2.5 py-0.5 rounded-full border border-emerald-200 dark:border-emerald-500/40 shadow-sm">Caja POS</span>
             </button>
 
             {businessPreset !== "AXIS-ONLY" && (
               <button
                 onClick={() => setActiveTab("personal")}
-                className="relative flex flex-col items-center justify-center w-16 h-12 cursor-pointer group"
+                className="relative flex flex-col items-center justify-center min-w-[64px] h-12 cursor-pointer group bg-transparent border-none"
               >
-                {activeTab === "personal" && <span className="absolute -top-3 w-10 h-1 bg-violet-500 rounded-b-full shadow-[0_4px_10px_rgba(56,189,248,0.5)]" />}
-                <div className={`relative transition-all duration-300 ${activeTab === "personal" ? '-translate-y-1 text-violet-950' : 'text-slate-400 group-hover:text-slate-600'}`}>
-                  <Users size={22} strokeWidth={activeTab === "personal" ? 2.5 : 2} />
+                {activeTab === "personal" && <span className="absolute -top-2.5 w-10 h-1 bg-violet-600 dark:bg-violet-400 rounded-b-full shadow-[0_4px_10px_rgba(124,58,237,0.5)]" />}
+                <div className={`relative transition-all duration-300 ${activeTab === "personal" ? '-translate-y-0.5 text-violet-700 dark:text-violet-300' : 'text-slate-400 dark:text-slate-500 group-hover:text-slate-600 dark:group-hover:text-slate-300'}`}>
+                  <Users size={21} strokeWidth={activeTab === "personal" ? 2.5 : 2} />
                 </div>
-                <span className={`text-[9px] font-bold transition-all duration-300 ${activeTab === "personal" ? 'opacity-100 text-violet-950' : 'opacity-70 text-slate-400'}`}>Equipo</span>
+                <span className={`text-[11px] font-bold transition-all duration-300 mt-0.5 ${activeTab === "personal" ? 'opacity-100 text-violet-950 dark:text-white font-black' : 'opacity-80 text-slate-500 dark:text-slate-400'}`}>Equipo</span>
               </button>
             )}
 
             <button
               onClick={() => setActiveTab("config")}
-              className="relative flex flex-col items-center justify-center w-16 h-12 cursor-pointer group"
+              className="relative flex flex-col items-center justify-center min-w-[64px] h-12 cursor-pointer group bg-transparent border-none"
             >
-              {activeTab === "config" && <span className="absolute -top-3 w-10 h-1 bg-violet-500 rounded-b-full shadow-[0_4px_10px_rgba(56,189,248,0.5)]" />}
-              <div className={`relative transition-all duration-300 ${activeTab === "config" ? '-translate-y-1 text-violet-950' : 'text-slate-400 group-hover:text-slate-600'}`}>
-                <Settings size={22} strokeWidth={activeTab === "config" ? 2.5 : 2} />
+              {activeTab === "config" && <span className="absolute -top-2.5 w-10 h-1 bg-violet-600 dark:bg-violet-400 rounded-b-full shadow-[0_4px_10px_rgba(124,58,237,0.5)]" />}
+              <div className={`relative transition-all duration-300 ${activeTab === "config" ? '-translate-y-0.5 text-violet-700 dark:text-violet-300' : 'text-slate-400 dark:text-slate-500 group-hover:text-slate-600 dark:group-hover:text-slate-300'}`}>
+                <Settings size={21} strokeWidth={activeTab === "config" ? 2.5 : 2} />
               </div>
-              <span className={`text-[9px] font-bold transition-all duration-300 ${activeTab === "config" ? 'opacity-100 text-violet-950' : 'opacity-70 text-slate-400'}`}>Ajustes</span>
+              <span className={`text-[11px] font-bold transition-all duration-300 mt-0.5 ${activeTab === "config" ? 'opacity-100 text-violet-950 dark:text-white font-black' : 'opacity-80 text-slate-500 dark:text-slate-400'}`}>Ajustes</span>
             </button>
           </div>
-        </div>
+        </nav>
 
       </div>
 
@@ -3418,14 +3668,14 @@ export const ClientDashboard = ({ db, setDb, currentUser, addProduct, addExpense
           <div className="bg-white rounded-3xl p-6 sm:p-8 max-w-md w-full border border-violet-100 shadow-2xl space-y-4">
             <div className="flex justify-between items-center border-b border-gray-100 pb-3">
               <h3 className="text-lg font-black text-rose-900 flex items-center gap-2">
-                🛡️ Garantía de 7 Días ($100 USD)
+                🛡️ Garantía de 7 Días (${activeMonthlyPlanFeeUSD.toFixed(2)} USD)
               </h3>
               <button onClick={() => setShowCancelModal(false)} className="text-gray-400 hover:text-gray-600 border-none bg-transparent cursor-pointer">
                 <X size={20} />
               </button>
             </div>
             <p className="text-xs text-slate-600 leading-relaxed">
-              De acuerdo con la <strong>Cláusula Tercera</strong> del contrato comercial, si solicitas la cancelación dentro de los primeros 7 días continuos, se emitirá un reembolso garantizado de <strong>$100 USD</strong>.
+              De acuerdo con la <strong>Cláusula Tercera</strong> del contrato comercial, si solicitas la cancelación dentro de los primeros 7 días continuos, se emitirá un reembolso garantizado de <strong>${activeMonthlyPlanFeeUSD.toFixed(2)} USD</strong>.
             </p>
             <div className="bg-amber-50 border border-amber-200 rounded-xl p-3 text-[11px] text-amber-800 font-semibold">
               ✓ Todos tus registros históricos de ventas, transacciones y productos permanecerán intactos y respaldados en Axis OS.
@@ -3575,7 +3825,7 @@ export const ClientDashboard = ({ db, setDb, currentUser, addProduct, addExpense
           <div className="w-full max-w-md">
             <SmartChangeCalculator
               totalDueUSD={0}
-              bcvRate={rates?.USD || currentUser?.oracle_fee_percentage || 60}
+              bcvRate={currentBcvRate}
               onClose={() => setShowChangeCalculator(false)}
             />
           </div>
@@ -3600,7 +3850,7 @@ export const ClientDashboard = ({ db, setDb, currentUser, addProduct, addExpense
       <BlindCashCountModal
         isOpen={showBlindCountModal}
         onClose={() => setShowBlindCountModal(false)}
-        bcvRate={rates?.USD || 36.45}
+        bcvRate={rates?.USD || 745.64}
         cashierName={currentUser?.name || "Administrador / Caja"}
         terminalName="Caja Mostrador Principal"
         onConfirm={(auditData) => {
@@ -3613,6 +3863,42 @@ export const ClientDashboard = ({ db, setDb, currentUser, addProduct, addExpense
           showToast("Cierre de caja (Z) registrado con éxito", "success");
         }}
       />
+
+      {/* Modal Confirmación Importación Catálogo Maestro Venezuela (+900 códigos) */}
+      {showConfirmMasterCatalog && (
+        <div className="fixed inset-0 z-[99999] bg-slate-950/70 backdrop-blur-sm flex items-center justify-center p-4 animate-fade-in">
+          <div className="bg-white dark:bg-slate-900 border border-violet-200 dark:border-white/10 rounded-3xl max-w-md w-full p-6 shadow-2xl space-y-4">
+            <div className="flex items-center gap-3">
+              <div className="w-11 h-11 rounded-2xl bg-violet-100 dark:bg-violet-500/20 text-violet-700 dark:text-violet-300 flex items-center justify-center shrink-0">
+                <Package size={22} />
+              </div>
+              <div>
+                <h3 className="text-base font-black text-violet-950 dark:text-white">Importar Catálogo Maestro Venezuela</h3>
+                <p className="text-xs text-slate-500 dark:text-slate-400">+900 productos con códigos EAN-13 reales</p>
+              </div>
+            </div>
+            <p className="text-xs sm:text-sm text-slate-600 dark:text-slate-300 leading-relaxed">
+              ¿Deseas incorporar el Catálogo Maestro Nacional de Venezuela (+900 códigos de barra de Polar, Savoy, Mary, Mavesa, Kraft, Nestlé, limpieza e higiene) sin sobrescribir tus productos existentes?
+            </p>
+            <div className="flex gap-2.5 pt-2">
+              <button
+                type="button"
+                onClick={() => setShowConfirmMasterCatalog(false)}
+                className="flex-1 py-3 rounded-xl bg-slate-100 dark:bg-slate-800 text-slate-700 dark:text-slate-200 font-bold text-xs cursor-pointer border-none"
+              >
+                Cancelar
+              </button>
+              <button
+                type="button"
+                onClick={() => handleImportFullMasterCatalog(true)}
+                className="flex-1 py-3 rounded-xl bg-violet-600 hover:bg-violet-700 text-white font-black text-xs shadow-lg shadow-violet-600/30 cursor-pointer border-none"
+              >
+                Sí, Incorporar +900
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
 
       {/* Modal de Cobro Directo de Producto */}
       {checkoutProduct && (

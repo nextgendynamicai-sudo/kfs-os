@@ -1,8 +1,9 @@
 import { NextResponse } from 'next/server';
 import { createClient } from '@supabase/supabase-js';
 
-const supabaseUrl = process.env.NEXT_PUBLIC_SUPABASE_URL || '';
-const supabaseKey = process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY || '';
+const cleanEnv = (val?: string) => (val ? val.replace(/[\uFEFF\u200B]/g, '').trim() : '');
+const supabaseUrl = cleanEnv(process.env.NEXT_PUBLIC_SUPABASE_URL);
+const supabaseKey = cleanEnv(process.env.SUPABASE_SERVICE_ROLE_KEY) || cleanEnv(process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY);
 const isConfigured = Boolean(supabaseUrl && typeof supabaseUrl === 'string' && supabaseUrl.startsWith('http') && !supabaseUrl.includes('[SENSITIVE]') && supabaseKey && !supabaseKey.includes('[SENSITIVE]'));
 const supabase = isConfigured ? createClient(supabaseUrl, supabaseKey) : null;
 
@@ -12,6 +13,33 @@ export async function POST(req: Request) {
   }
 
   try {
+    const authHeader = req.headers.get('authorization') || '';
+    const internalSecret = req.headers.get('x-fund-secret') || '';
+    const serverSecret = process.env.KFS_FUND_SECRET || process.env.INTERNAL_SERVICE_KEY;
+
+    let isAuthorized = false;
+
+    // A. Verificación por Secreto Criptográfico de Microservicio / Pasarela
+    if (serverSecret && internalSecret && internalSecret === serverSecret) {
+      isAuthorized = true;
+    }
+
+    // B. Verificación por Supabase Auth JWT con privilegio administrativo (Core / Arquitecto)
+    if (!isAuthorized && authHeader.startsWith('Bearer ')) {
+      const token = authHeader.replace('Bearer ', '').trim();
+      const { data: authData, error: authErr } = await supabase.auth.getUser(token);
+      const userRole = String(authData?.user?.user_metadata?.role || '').toLowerCase();
+      if (!authErr && authData?.user && (userRole === 'core' || userRole === 'arquitecto')) {
+        isAuthorized = true;
+      }
+    }
+
+    if (!isAuthorized) {
+      return NextResponse.json({ 
+        error: 'No autorizado. Se requiere token JWT válido de Supabase o credencial de pasarela.' 
+      }, { status: 401 });
+    }
+
     const { customerId, amountUSD, gateway } = await req.json();
 
     if (!customerId || typeof amountUSD !== 'number' || isNaN(amountUSD) || amountUSD <= 0) {

@@ -1,4 +1,4 @@
-const CACHE_NAME = 'kfs-os-v5';
+const CACHE_NAME = 'kfs-os-v6';
 const STATIC_ASSETS = [
   '/',
   '/manifest.json',
@@ -6,8 +6,7 @@ const STATIC_ASSETS = [
   '/icon.png',
   '/apple-icon.png',
   '/offline_preload.html',
-  '/pos',
-  '/s25'
+  '/pos'
 ];
 
 self.addEventListener('install', (event) => {

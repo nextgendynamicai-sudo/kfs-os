@@ -54,8 +54,9 @@ Te escribo porque ayudamos a comercios y negocios a *aumentar sus ventas, digita
 • Emite vales digitales con código QR para clientes habituales o crédito controlado.
 • Sistema de Puntos que premia a los compradores recurrentes para que siempre vuelvan a tu tienda.
 
-5️⃣ *TARJETA DE PRESENTACIÓN DIGITAL NFC:*
-• Tu enlace inteligente con acceso directo a tu WhatsApp, tu tienda, tu ubicación en Maps y datos de Pago Móvil listos para copiar.
+5️⃣ *OFERTA EXCLUSIVA DE LANZAMIENTO:*
+• *Todo Incluido (POS Físico + Tienda Web + Inventario + Delivery + Fiscal):* Solo *$30 USD mensuales*.
+• *Modalidad Solo Digital (Tienda Virtual + Fidelización sin POS físico):* Solo *$20 USD mensuales*.
 
 🌐 *Puedes ver todos los beneficios detallados en nuestra presentación interactiva:*
 👉 https://axisnitro.store/beneficios
@@ -71,7 +72,7 @@ Te escribo porque ayudamos a comercios y negocios a *aumentar sus ventas, digita
 
 Estuve viendo tu negocio y quiero mostrarte cómo puedes tener tu *Punto de Venta con Tasa BCV automática, Tienda Virtual propia y control de inventario* directamente desde tu celular, sin necesidad de comprar equipos caros.
 
-💡 Funciona incluso si se cae el internet y te permite recibir pedidos a domicilio con *0% de comisiones*.
+💡 Funciona incluso si se cae el internet, recibes pedidos a domicilio con *0% de comisiones* y por *Oferta Exclusiva* tienes *Todo Incluido por $30/mes* (o *Solo Digital por $20/mes*).
 
 ¿Te gustaría que te envíe un enlace demo de 1 minuto para que veas cómo luciría tu tienda?`
     },

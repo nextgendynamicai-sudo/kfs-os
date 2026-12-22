@@ -101,7 +101,6 @@ export default function NitroHubSetup() {
 
     try {
       // 1. Intentar registrar en axis_nitro_hubs si la tabla está disponible
-      let hubCreatedInTable = false;
       try {
         const { data: existing } = await supabase
           .from('axis_nitro_hubs')
@@ -117,15 +116,11 @@ export default function NitroHubSetup() {
           return;
         }
 
-        const { error: hubErr } = await supabase.from('axis_nitro_hubs').insert([{
+        await supabase.from('axis_nitro_hubs').insert([{
           owner_id: validOwnerId,
           store_name: storeName,
           slug: slug
         }]);
-
-        if (!hubErr) {
-          hubCreatedInTable = true;
-        }
       } catch (_e) {
         // Fallback resiliente si la tabla axis_nitro_hubs no existe en caché
       }
@@ -275,7 +270,7 @@ export default function NitroHubSetup() {
                 required 
               />
             </div>
-            <p className="text-[9px] text-slate-500 ml-1">Solo letras, números y guiones. URL permanente.</p>
+            <p className="text-[10px] text-slate-500 ml-1">Solo letras, números y guiones. URL permanente.</p>
           </div>
 
           {/* Submit Button */}

@@ -1,26 +1,54 @@
+import crypto from 'crypto';
 import { KFS_BRAND } from "../../../../config/brandConfig";
 import { NextResponse } from 'next/server';
 import { createClient } from '@supabase/supabase-js';
 
-const supabaseUrl = process.env.NEXT_PUBLIC_SUPABASE_URL || '';
-const supabaseKey = process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY || '';
-const isConfigured = Boolean(supabaseUrl && typeof supabaseUrl === 'string' && supabaseUrl.startsWith('http') && !supabaseUrl.includes('[SENSITIVE]') && supabaseKey && !supabaseKey.includes('[SENSITIVE]'));
+const cleanEnv = (val?: string) => (val ? val.replace(/[\uFEFF\u200B]/g, '').trim() : '');
+const supabaseUrl = cleanEnv(process.env.NEXT_PUBLIC_SUPABASE_URL);
+const supabaseKey = cleanEnv(process.env.SUPABASE_SERVICE_ROLE_KEY) || cleanEnv(process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY);
+const isConfigured = Boolean(supabaseUrl && supabaseUrl.startsWith('http') && !supabaseUrl.includes('[SENSITIVE]') && supabaseKey && !supabaseKey.includes('[SENSITIVE]'));
 const supabase = isConfigured ? createClient(supabaseUrl, supabaseKey) : null;
+
+function timingSafeMatch(a: string, b: string): boolean {
+  const bufA = Buffer.from(a);
+  const bufB = Buffer.from(b);
+  if (bufA.length !== bufB.length) return false;
+  return crypto.timingSafeEqual(bufA, bufB);
+}
 
 // Binance Pay Webhook
 export async function POST(req: Request) {
-  if (!supabase) {
-    return NextResponse.json({ error: 'Supabase no configurado o fuera de línea', success: false }, { status: 503 });
-  }
-
   try {
-    // 1. Verificar firma de Binance Pay (Simulada para este demo)
-    const binanceSignature = req.headers.get('binancepay-signature');
-    if (!binanceSignature && process.env.NODE_ENV === 'production') {
-      return NextResponse.json({ error: 'Firma inválida' }, { status: 401 });
+    // 1. Verificación criptográfica estricta HMAC-SHA256 de Binance Pay
+    const binanceSignature = req.headers.get('binancepay-signature') || req.headers.get('x-binance-signature');
+    const binanceTimestamp = req.headers.get('binancepay-timestamp') || '';
+    const binanceNonce = req.headers.get('binancepay-nonce') || '';
+    const rawBody = await req.text();
+    const secret = process.env.BINANCE_PAY_SECRET;
+
+    if (!binanceSignature) {
+      return NextResponse.json({ error: 'Unauthorized. Firma HMAC de Binance Pay ausente' }, { status: 401 });
     }
 
-    const payload = await req.json();
+    if (!secret) {
+      console.warn("[Webhook Binance] Rechazado: BINANCE_PAY_SECRET no configurado.");
+      return NextResponse.json({ error: 'Unauthorized. BINANCE_PAY_SECRET no configurado en el servidor' }, { status: 401 });
+    }
+
+    if (!supabase) {
+      return NextResponse.json({ error: 'Supabase no configurado o fuera de línea', success: false }, { status: 503 });
+    }
+
+    const payloadToSign = `${binanceTimestamp}\n${binanceNonce}\n${rawBody}\n`;
+    const expectedSignature = crypto.createHmac('sha256', secret).update(payloadToSign).digest('hex').toUpperCase();
+    const rawExpectedSignature = crypto.createHmac('sha256', secret).update(rawBody).digest('hex').toUpperCase();
+
+    if (!timingSafeMatch(binanceSignature.toUpperCase(), expectedSignature) && !timingSafeMatch(binanceSignature.toUpperCase(), rawExpectedSignature)) {
+      console.warn("[Webhook Binance] Firma criptográfica inválida detectada.");
+      return NextResponse.json({ error: 'Firma criptográfica inválida' }, { status: 401 });
+    }
+
+    const payload = JSON.parse(rawBody);
     const { bizType, data, bizId } = payload;
     
     // Verificamos si es un pago exitoso

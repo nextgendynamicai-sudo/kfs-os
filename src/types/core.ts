@@ -1,6 +1,6 @@
 export interface CommerceSubscription {
-  plan_type?: 'standard_kfs' | 'contract_b2b_chacao';
-  monthly_fee_usd: number; // Default: 100.00
+  plan_type?: 'standard_kfs' | 'contract_b2b_chacao' | 'exclusive_full_30' | 'exclusive_digital_20';
+  monthly_fee_usd: number; // Default: 30.00 (Todo Incluido) | 20.00 (Solo Digital)
   contract_duration_days: number; // Default: 90
   billing_day_of_month: number; // Rango: 1 al 5
   contract_start_date: string;

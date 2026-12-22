@@ -235,28 +235,28 @@ export const CustomerDashboard = ({ db, currentUser, logout, setView }: any) => 
   };
 
   return (
-    <div className="min-h-screen bg-violet-50 text-violet-950 font-sans pb-24 relative">
+    <div className="min-h-screen bg-violet-50 text-violet-950 font-sans pb-24 relative overflow-x-clip">
       {/* Wavy Header */}
-      <div className="bg-violet-600 rounded-b-[3rem] shadow-lg shadow-violet-600/20 pt-6 pb-12 px-6 text-white relative z-10 border-b border-violet-400">
-        <div className="flex justify-between items-center mb-6">
-          <div className="flex items-center gap-2">
-            <span className="bg-white/20 p-2 rounded-xl text-white"><UserCheck size={20} /></span>
-            <h1 className="font-black text-xl tracking-tight">{KFS_BRAND.productAcronym} Customer</h1>
+      <div className="bg-violet-600 rounded-b-[3rem] shadow-lg shadow-violet-600/20 pt-6 pb-12 px-4 sm:px-6 text-white relative z-10 border-b border-violet-400">
+        <div className="flex flex-wrap justify-between items-center gap-2.5 mb-6">
+          <div className="flex items-center gap-2 min-w-0">
+            <span className="bg-white/20 p-2 rounded-xl text-white shrink-0"><UserCheck size={20} /></span>
+            <h1 className="font-black text-lg sm:text-xl tracking-tight truncate">{KFS_BRAND.productAcronym} Customer</h1>
           </div>
-          <div className="flex items-center gap-2">
+          <div className="flex items-center gap-1.5 sm:gap-2 shrink-0">
               <button 
                 onClick={() => router.push("/rewards")} 
-                className="bg-amber-400 hover:bg-amber-300 text-slate-950 px-3.5 py-1.5 rounded-xl flex items-center gap-1.5 shadow-md border border-amber-300 font-black text-xs cursor-pointer transition-all hover:scale-105" 
+                className="bg-amber-400 hover:bg-amber-300 text-slate-950 px-2.5 sm:px-3.5 py-1.5 rounded-xl flex items-center gap-1 sm:gap-1.5 shadow-md border border-amber-300 font-black text-xs cursor-pointer transition-all hover:scale-105 whitespace-nowrap" 
                 title="App de Recompensas Nitro Points"
               >
-                <Zap size={14} className="fill-slate-950 text-slate-950" />
+                <Zap size={13} className="fill-slate-950 text-slate-950 shrink-0" />
                 <span>Gana Puntos</span>
               </button>
-              <div className="bg-white/20 px-3 py-1.5 rounded-xl flex items-center gap-1.5 shadow-sm border border-white/30 backdrop-blur-md" title="Billetera Axis Points">
+              <div className="bg-white/20 px-2.5 sm:px-3 py-1.5 rounded-xl flex items-center gap-1.5 shadow-sm border border-white/30 backdrop-blur-md whitespace-nowrap" title="Billetera Axis Points">
                 <span className="text-[10px] font-black uppercase tracking-wider text-violet-100">Axis Pts</span>
                 <span className="font-black text-white text-sm">{currentUser?.kfsPoints || currentUser?.k_points_balance || 0}</span>
               </div>
-              <button onClick={logout} className="p-2 bg-white/10 rounded-xl hover:bg-red-500 transition-colors cursor-pointer text-white">
+              <button onClick={logout} className="p-2 bg-white/10 rounded-xl hover:bg-red-500 transition-colors cursor-pointer text-white shrink-0">
                 <LogOut size={16} />
               </button>
             </div>
@@ -297,10 +297,10 @@ export const CustomerDashboard = ({ db, currentUser, logout, setView }: any) => 
 
             {/* Smart Monthly Savings Summary Card */}
             <CustomerSavingsSummaryCard
-              totalSavedUSD={Math.max(18.40, volumeUSD * 0.05)}
-              kPointsEarned={currentUser?.kfsPoints || currentUser?.k_points_balance || 350}
-              merchantsVisited={Math.max(uniqueMerchants, 3)}
-              bcvRate={db?.bcvRate || 36.45}
+              totalSavedUSD={Number((volumeUSD * 0.05).toFixed(2))}
+              kPointsEarned={currentUser?.kfsPoints ?? currentUser?.k_points_balance ?? 0}
+              merchantsVisited={uniqueMerchants}
+              bcvRate={db?.bcvRate || 745.64}
               onExploreMerchants={() => router.push("/rewards")}
             />
 

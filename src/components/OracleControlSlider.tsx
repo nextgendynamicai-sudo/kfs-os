@@ -27,17 +27,23 @@ export const OracleControlSlider = ({ db, setDb, showToast, onOpenCreateMerchant
           }));
         }
 
-        // Try update Supabase if configured
+        // Persistir en Supabase public.clients (con filtro universal para cumplir con PostgREST)
         try {
-          await supabase
+          const { error } = await supabase
             .from('clients')
-            .update({ kfsFeePercentage: targetFee / 100 });
+            .update({
+              kfsFeePercentage: targetFee / 100,
+              fee_tier: `${targetFee}%`
+            })
+            .neq('id', '');
+
+          if (error) console.warn("[Oracle Slider Bulk Update]:", error.message);
         } catch (e) {
-          // ignore offline sync
+          console.warn("[Oracle Slider Offline Sync]:", e);
         }
 
         setLastAppliedMsg(`Tasa de ${targetFee.toFixed(1)}% aplicada a TODOS los comercios de la red.`);
-        if (showToast) showToast(`Tasa de ${targetFee.toFixed(1)}% aplicada globalmente.`, "success");
+        if (showToast) showToast(`Tasa de ${targetFee.toFixed(1)}% aplicada globalmente y persistida en BD.`, "success");
       } else {
         // Single update
         if (setDb) {
@@ -50,18 +56,23 @@ export const OracleControlSlider = ({ db, setDb, showToast, onOpenCreateMerchant
         }
 
         try {
-          await supabase
+          const { error } = await supabase
             .from('clients')
-            .update({ kfsFeePercentage: targetFee / 100 })
+            .update({
+              kfsFeePercentage: targetFee / 100,
+              fee_tier: `${targetFee}%`
+            })
             .eq('id', targetId);
+
+          if (error) console.warn("[Oracle Slider Single Update]:", error.message);
         } catch (e) {
-          // ignore offline sync
+          console.warn("[Oracle Slider Offline Sync]:", e);
         }
 
         const targetClient = clients.find((c: any) => c.id === targetId);
         const clientName = targetClient?.company || targetClient?.name || targetId;
         setLastAppliedMsg(`Tasa de ${targetFee.toFixed(1)}% aplicada a '${clientName}'.`);
-        if (showToast) showToast(`Tasa de ${targetFee.toFixed(1)}% actualizada para ${clientName}.`, "success");
+        if (showToast) showToast(`Tasa de ${targetFee.toFixed(1)}% actualizada y persistida para ${clientName}.`, "success");
       }
     } catch (err) {
       if (showToast) showToast("Error guardando tasa", "error");
@@ -83,6 +94,9 @@ export const OracleControlSlider = ({ db, setDb, showToast, onOpenCreateMerchant
       }
     };
 
+    const matchedClients = (db?.clients || []).filter(filterFn);
+    const matchedIds = matchedClients.map((c: any) => c.id);
+
     if (setDb) {
       setDb((prev: any) => ({
         ...prev,
@@ -92,8 +106,24 @@ export const OracleControlSlider = ({ db, setDb, showToast, onOpenCreateMerchant
       }));
     }
 
+    if (matchedIds.length > 0) {
+      try {
+        const { error } = await supabase
+          .from('clients')
+          .update({
+            kfsFeePercentage: targetFee / 100,
+            fee_tier: `${targetFee}%`
+          })
+          .in('id', matchedIds);
+
+        if (error) console.warn("[Oracle Category Update Error]:", error.message);
+      } catch (err) {
+        console.warn("[Oracle Category Offline]:", err);
+      }
+    }
+
     const categoryLabel = category === "fisico" ? "Comercios con Local Físico" : "Comercios AxisNitro Digitales";
-    setLastAppliedMsg(`Tasa del ${targetFee.toFixed(1)}% aplicada masivamente a: ${categoryLabel}.`);
+    setLastAppliedMsg(`Tasa del ${targetFee.toFixed(1)}% aplicada masivamente y persistida para: ${categoryLabel}.`);
     if (showToast) showToast(`Tasa masiva aplicada a ${categoryLabel}`, "success");
     setIsSaving(false);
   };

@@ -1,6 +1,9 @@
 "use client";
 
 import React, { useState } from "react";
+import { getOfficialWhatsAppUrl } from "../../config/brandConfig";
+import { DEFAULT_BCV_USD_RATE } from "../../config/rates";
+import { KreatekLogo } from "../../components/KreatekLogo";
 import { 
   Sparkles, Store, Smartphone, WifiOff, TrendingUp, ShieldCheck, 
   Truck, Gift, CreditCard, Clock, Award, ArrowRight, CheckCircle2, 
@@ -46,32 +49,30 @@ export default function BeneficiosLandingPage() {
   return (
     <div className="min-h-screen bg-slate-950 text-white font-sans selection:bg-amber-500 selection:text-black">
       {/* Navbar Superior Minimalista */}
-      <nav className="border-b border-white/10 bg-slate-950/80 backdrop-blur-xl sticky top-0 z-50 px-6 py-4">
-        <div className="max-w-6xl mx-auto flex justify-between items-center">
+      <nav className="border-b border-white/10 bg-slate-950/80 backdrop-blur-xl sticky top-0 z-50 px-4 sm:px-6 py-3.5">
+        <div className="max-w-6xl mx-auto flex justify-between items-center gap-3">
           <div className="flex items-center gap-2.5">
-            <div className="w-9 h-9 rounded-xl bg-gradient-to-tr from-amber-400 to-orange-500 flex items-center justify-center text-slate-950 font-black text-lg shadow-lg">
-              ⚡
-            </div>
+            <KreatekLogo className="h-8 w-auto" />
             <div>
               <span className="font-black text-base text-white tracking-tight">Axis Nitro</span>
               <span className="text-[10px] text-amber-400 font-mono block -mt-1 font-bold">KFS Operating System</span>
             </div>
           </div>
 
-          <div className="flex items-center gap-3">
+          <div className="flex items-center gap-2 sm:gap-3">
             <a
               href="/#login"
-              className="px-5 py-2 rounded-xl bg-white/10 hover:bg-white/20 text-white font-bold text-xs transition-all no-underline border border-white/10"
+              className="px-3.5 sm:px-5 py-2 rounded-xl bg-white/10 hover:bg-white/20 text-white font-bold text-xs transition-all no-underline border border-white/10"
             >
               Iniciar Sesión
             </a>
             <a
-              href="https://wa.me/?text=Hola,%20deseo%20una%20demostración%20gratuita%20de%20Axis%20Nitro%20para%20mi%20negocio."
+              href={getOfficialWhatsAppUrl("Hola, deseo activar la Oferta Exclusiva de Axis Nitro ($30/mes Todo Incluido o $20/mes Solo Digital) para mi negocio.")}
               target="_blank"
               rel="noreferrer"
-              className="px-5 py-2 rounded-xl bg-gradient-to-r from-amber-500 to-orange-500 hover:from-amber-400 hover:to-orange-400 text-slate-950 font-black text-xs transition-all no-underline shadow-lg shadow-amber-500/20"
+              className="px-3.5 sm:px-5 py-2 rounded-xl bg-gradient-to-r from-amber-500 to-orange-500 hover:from-amber-400 hover:to-orange-400 text-slate-950 font-black text-xs transition-all no-underline shadow-lg shadow-amber-500/20"
             >
-              Solicitar Demo
+              Oferta Exclusiva
             </a>
           </div>
         </div>
@@ -81,8 +82,8 @@ export default function BeneficiosLandingPage() {
       <section className="relative pt-16 pb-20 px-6 overflow-hidden">
         <div className="absolute top-1/2 left-1/2 -translate-x-1/2 -translate-y-1/2 w-[600px] h-[600px] bg-violet-600/20 rounded-full blur-[140px] pointer-events-none" />
         <div className="max-w-4xl mx-auto text-center space-y-6 relative z-10">
-          <div className="inline-flex items-center gap-2 px-4 py-1.5 rounded-full bg-amber-500/10 border border-amber-500/30 text-amber-400 text-xs font-black uppercase tracking-wider shadow-inner">
-            <Sparkles size={14} /> La Plataforma Comercial Todo-en-Uno
+          <div className="inline-flex items-center gap-2 px-4 py-1.5 rounded-full bg-amber-500/15 border border-amber-500/40 text-amber-300 text-xs font-black uppercase tracking-wider shadow-inner">
+            <Sparkles size={14} /> 🔥 Oferta Exclusiva: $30/mes Todo Incluido · $20/mes Solo Digital
           </div>
 
           <h1 className="text-4xl sm:text-6xl font-black text-white tracking-tight leading-[1.1]">
@@ -92,6 +93,28 @@ export default function BeneficiosLandingPage() {
           <p className="text-base sm:text-xl text-slate-300 max-w-2xl mx-auto font-medium leading-relaxed">
             Punto de Venta inteligente, Tienda Virtual propia, conversión automática BCV y delivery directo en una sola aplicación sencilla y rápida.
           </p>
+
+          {/* CTAs de Conversión y Prueba en Vivo */}
+          <div className="flex flex-col sm:flex-row items-center justify-center gap-3 pt-2">
+            <a
+              href="/?demo=true"
+              className="w-full sm:w-auto px-7 py-3.5 rounded-2xl bg-emerald-600 hover:bg-emerald-500 text-white font-black text-xs sm:text-sm uppercase tracking-wider shadow-xl shadow-emerald-600/30 transition-all no-underline flex items-center justify-center gap-2"
+            >
+              <Zap size={16} /> Probar Consola Demo en Vivo
+            </a>
+            <a
+              href="/nitro/bodegon-market-caracas"
+              className="w-full sm:w-auto px-6 py-3.5 rounded-2xl bg-white/10 hover:bg-white/15 border border-white/15 text-white font-bold text-xs sm:text-sm transition-all no-underline flex items-center justify-center gap-2"
+            >
+              <Store size={16} /> Ver Tienda Web Real (/nitro)
+            </a>
+            <a
+              href="/card/bodegon-market-caracas"
+              className="w-full sm:w-auto px-6 py-3.5 rounded-2xl bg-white/10 hover:bg-white/15 border border-white/15 text-white font-bold text-xs sm:text-sm transition-all no-underline flex items-center justify-center gap-2"
+            >
+              <CreditCard size={16} /> Ver Tarjeta NFC (/card)
+            </a>
+          </div>
 
           {/* Badges de Garantía */}
           <div className="flex flex-wrap items-center justify-center gap-4 pt-4 text-xs font-bold text-slate-300">
@@ -218,8 +241,10 @@ export default function BeneficiosLandingPage() {
                       <p className="text-xl font-black text-white font-mono">$15.00 USD</p>
                     </div>
                     <div className="text-right">
-                      <p className="text-[10px] text-slate-500 uppercase font-bold">Tasa Oficial BCV</p>
-                      <p className="text-base font-black text-emerald-400 font-mono">Bs. 915,00</p>
+                      <p className="text-[10px] text-slate-400 uppercase font-bold">Equivalente BCV ({DEFAULT_BCV_USD_RATE.toFixed(2)})</p>
+                      <p className="text-base font-black text-emerald-400 font-mono">
+                        Bs. {(15 * DEFAULT_BCV_USD_RATE).toLocaleString("es-VE", { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
+                      </p>
                     </div>
                   </div>
                 </div>
@@ -325,11 +350,84 @@ export default function BeneficiosLandingPage() {
         </div>
       </section>
 
+      {/* Sección Oferta Exclusiva Transparente */}
+      <section className="py-16 px-6 bg-slate-900/60 border-t border-white/10">
+        <div className="max-w-5xl mx-auto space-y-10">
+          <div className="text-center space-y-3 max-w-2xl mx-auto">
+            <span className="inline-block px-3.5 py-1 rounded-full bg-amber-500/15 border border-amber-500/40 text-amber-300 text-[11px] font-black uppercase tracking-widest">
+              🔥 Oferta Exclusiva Oficial
+            </span>
+            <h2 className="text-3xl sm:text-4xl font-black text-white tracking-tight">
+              Precios Claros, Sin Letras Pequeñas
+            </h2>
+            <p className="text-sm text-slate-300">
+              Elige la modalidad exacta para tu operación comercial con garantía de satisfacción de 7 días.
+            </p>
+          </div>
+
+          <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
+            <div className="bg-slate-950 border-2 border-amber-500/60 rounded-3xl p-7 flex flex-col justify-between space-y-6 shadow-2xl relative">
+              <div className="space-y-4">
+                <span className="inline-block bg-amber-500 text-slate-950 text-[10px] font-black uppercase tracking-widest px-3 py-1 rounded-full">
+                  Más Elegido · Todo el Ecosistema
+                </span>
+                <h3 className="text-2xl font-black text-white">Plan Todo Incluido</h3>
+                <div className="flex items-baseline gap-2">
+                  <span className="text-5xl font-black text-amber-400 font-mono">$30</span>
+                  <span className="text-sm font-bold text-slate-300">USD / mes</span>
+                </div>
+                <ul className="space-y-2.5 text-xs text-slate-300 font-semibold">
+                  <li className="flex items-center gap-2"><CheckCircle2 size={16} className="text-emerald-400 shrink-0" /> Caja Registradora POS Físico BCV (100% Offline/Online)</li>
+                  <li className="flex items-center gap-2"><CheckCircle2 size={16} className="text-emerald-400 shrink-0" /> Tienda Virtual Propia Nitro Market + QR de Mostrador</li>
+                  <li className="flex items-center gap-2"><CheckCircle2 size={16} className="text-emerald-400 shrink-0" /> Catálogo Venezolano Pre-cargado (+900 códigos de barras)</li>
+                  <li className="flex items-center gap-2"><CheckCircle2 size={16} className="text-emerald-400 shrink-0" /> Delivery Directo GPS, Cierres X/Z, Conciliador SMS y SENIAT</li>
+                </ul>
+              </div>
+              <a
+                href={getOfficialWhatsAppUrl("Hola, quiero activar la Oferta Exclusiva Todo Incluido de $30 USD/mes para mi comercio.")}
+                target="_blank"
+                rel="noreferrer"
+                className="w-full py-4 bg-gradient-to-r from-amber-500 to-orange-500 hover:from-amber-400 hover:to-orange-400 text-slate-950 font-black text-xs uppercase tracking-wider rounded-2xl text-center no-underline shadow-lg shadow-amber-500/20 transition-all"
+              >
+                Activar Todo Incluido por $30/mes
+              </a>
+            </div>
+
+            <div className="bg-slate-950 border border-violet-500/40 rounded-3xl p-7 flex flex-col justify-between space-y-6 shadow-xl">
+              <div className="space-y-4">
+                <span className="inline-block bg-violet-500/20 border border-violet-400/30 text-violet-300 text-[10px] font-black uppercase tracking-widest px-3 py-1 rounded-full">
+                  Negocios Online & Marcas Digitales
+                </span>
+                <h3 className="text-2xl font-black text-white">Plan Solo Digital</h3>
+                <div className="flex items-baseline gap-2">
+                  <span className="text-5xl font-black text-white font-mono">$20</span>
+                  <span className="text-sm font-bold text-slate-300">USD / mes</span>
+                </div>
+                <ul className="space-y-2.5 text-xs text-slate-300 font-semibold">
+                  <li className="flex items-center gap-2"><CheckCircle2 size={16} className="text-violet-400 shrink-0" /> Tienda Virtual Propia 24/7 con Tasa BCV Automática</li>
+                  <li className="flex items-center gap-2"><CheckCircle2 size={16} className="text-violet-400 shrink-0" /> Programa de Fidelización Digital Axis Points & Vales QR</li>
+                  <li className="flex items-center gap-2"><CheckCircle2 size={16} className="text-violet-400 shrink-0" /> Pedidos Directos a tu WhatsApp + Tarjeta Digital NFC/QR</li>
+                  <li className="flex items-center gap-2"><CheckCircle2 size={16} className="text-violet-400 shrink-0" /> Sin necesidad de local físico ni hardware de caja POS</li>
+                </ul>
+              </div>
+              <a
+                href={getOfficialWhatsAppUrl("Hola, quiero activar la Oferta Exclusiva Solo Digital de $20 USD/mes para mi marca/tienda online.")}
+                target="_blank"
+                rel="noreferrer"
+                className="w-full py-4 bg-violet-600 hover:bg-violet-500 text-white font-black text-xs uppercase tracking-wider rounded-2xl text-center no-underline shadow-lg shadow-violet-600/30 transition-all"
+              >
+                Activar Solo Digital por $20/mes
+              </a>
+            </div>
+          </div>
+        </div>
+      </section>
+
       {/* Call to Action Final */}
       <section className="py-20 px-6 bg-gradient-to-b from-slate-950 via-violet-950/40 to-slate-950 border-t border-white/10 text-center">
         <div className="max-w-3xl mx-auto space-y-6">
-          <div className="w-16 h-16 rounded-2xl bg-amber-500 text-slate-950 flex items-center justify-center font-black mx-auto text-2xl shadow-2xl">
-            ⚡
+          <div className="flex justify-center">
+            <KreatekLogo className="h-12 w-auto" />
           </div>
           <h2 className="text-3xl sm:text-5xl font-black text-white tracking-tight">
             ¿Listo para Digitalizar tu Comercio Hoy?
@@ -340,7 +438,7 @@ export default function BeneficiosLandingPage() {
 
           <div className="pt-4 flex flex-col sm:flex-row items-center justify-center gap-3">
             <a
-              href="https://wa.me/?text=Hola,%20vi%20la%20presentación%20de%20Axis%20Nitro%20y%20quiero%20probar%20una%20demostración%20para%20mi%20negocio."
+              href={getOfficialWhatsAppUrl("Hola, vi la presentación de Axis Nitro y quiero agendar una demostración de 2 minutos para mi negocio.")}
               target="_blank"
               rel="noreferrer"
               className="w-full sm:w-auto px-8 py-4 bg-emerald-600 hover:bg-emerald-500 text-white font-black text-xs uppercase tracking-wider rounded-2xl shadow-xl shadow-emerald-600/30 transition-all no-underline flex items-center justify-center gap-2"

@@ -155,7 +155,7 @@ export default function DownloadApkPage() {
                 {isInstalled ? <CheckCircle2 size={16} className="text-emerald-400" /> : <Smartphone size={16} />}
                 {isInstalled ? "Aplicación Ya Instalada" : "Instalar en Mi Teléfono"}
               </button>
-              <p className="text-[9px] text-center text-violet-300/80 font-mono">
+              <p className="text-[10px] text-center text-violet-300/80 font-mono">
                 Recomendado para Android e iOS (iPhone)
               </p>
             </div>
@@ -182,38 +182,38 @@ export default function DownloadApkPage() {
               >
                 <Download size={14} /> Descargar .APK (Android)
               </a>
-              <p className="text-[9px] text-center text-slate-400">
+              <p className="text-[10px] text-center text-slate-400">
                 Versión 8.0.0 · ~30 MB · Funciona 100% offline
               </p>
             </div>
           </div>
         </div>
 
-        {/* S25 Ultra Offline Edition Banner */}
+        {/* Vista Previa Comercial Standalone (100% Offline) */}
         <div className="bg-gradient-to-r from-violet-950/60 via-slate-900/80 to-indigo-950/60 border border-violet-500/40 rounded-3xl p-6 shadow-2xl relative overflow-hidden">
           <div className="flex flex-col sm:flex-row items-start sm:items-center justify-between gap-4">
             <div className="space-y-1.5">
-              <div className="flex items-center gap-2">
+              <div className="flex items-center gap-2 flex-wrap">
                 <span className="px-2.5 py-0.5 rounded-full bg-emerald-500/20 text-emerald-300 border border-emerald-500/30 text-[10px] font-black uppercase tracking-wider">
-                  Edición Offline Separada
+                  Vista Previa Comercial
                 </span>
                 <span className="text-xs font-bold text-violet-300 font-mono">
-                  Samsung S25 Ultra
+                  100% Offline · Datos Aislados
                 </span>
               </div>
               <h3 className="text-base font-black text-white">
-                Demostración Comercial Standalone (Sin Conexión)
+                Demostración Interactiva Completa (Idéntica al Producto Real)
               </h3>
               <p className="text-xs text-slate-300 max-w-xl leading-relaxed">
-                Entorno aislado con dataset comercial precargado (Bodegón Gourmet Caracas), escáner por cámara sin hardware, emisor de tickets y consola de roles para demostraciones presenciales.
+                Entorno aislado con catálogo venezolano real (Bodegón Gourmet Caracas), Caja POS BCV, Kiosko Autoservicio, Tienda Web, Tarjeta NFC y Delivery GPS listos para probar sin registro.
               </p>
             </div>
 
             <a
-              href="/s25"
+              href="/?demo=true&view=client"
               className="px-5 py-3 rounded-xl bg-violet-600 hover:bg-violet-500 text-white text-xs font-black transition-all shadow-lg shadow-violet-600/30 flex items-center gap-2 whitespace-nowrap cursor-pointer no-underline"
             >
-              <Smartphone size={16} /> Abrir S25 Ultra Offline
+              <Smartphone size={16} /> Abrir Demo en Vivo
             </a>
           </div>
         </div>

@@ -1,20 +1,49 @@
+import crypto from 'crypto';
 import { NextResponse } from 'next/server';
 import { createClient } from '@supabase/supabase-js';
 
-const supabaseUrl = process.env.NEXT_PUBLIC_SUPABASE_URL || '';
-const supabaseKey = process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY || '';
-const isConfigured = Boolean(supabaseUrl && typeof supabaseUrl === 'string' && supabaseUrl.startsWith('http') && !supabaseUrl.includes('[SENSITIVE]') && supabaseKey && !supabaseKey.includes('[SENSITIVE]'));
+const cleanEnv = (val?: string) => (val ? val.replace(/[\uFEFF\u200B]/g, '').trim() : '');
+const supabaseUrl = cleanEnv(process.env.NEXT_PUBLIC_SUPABASE_URL);
+const supabaseKey = cleanEnv(process.env.SUPABASE_SERVICE_ROLE_KEY) || cleanEnv(process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY);
+const isConfigured = Boolean(supabaseUrl && supabaseUrl.startsWith('http') && !supabaseUrl.includes('[SENSITIVE]') && supabaseKey && !supabaseKey.includes('[SENSITIVE]'));
 const supabase = isConfigured ? createClient(supabaseUrl, supabaseKey) : null;
 
-// Zinli Webhook (Estructura Mock para el Demo y listos para prod)
-export async function POST(req: Request) {
-  if (!supabase) {
-    return NextResponse.json({ error: 'Supabase no configurado o fuera de línea', success: false }, { status: 503 });
-  }
+function timingSafeMatch(a: string, b: string): boolean {
+  const bufA = Buffer.from(a);
+  const bufB = Buffer.from(b);
+  if (bufA.length !== bufB.length) return false;
+  return crypto.timingSafeEqual(bufA, bufB);
+}
 
+// Zinli Webhook (Validación criptográfica HMAC-SHA256)
+export async function POST(req: Request) {
   try {
-    const payload = await req.json();
-    // Ejemplo de payload esperado de un servicio de scraping de Zinli o API no oficial
+    const signature = req.headers.get('x-zinli-signature') || req.headers.get('x-signature');
+    const secret = process.env.ZINLI_WEBHOOK_SECRET;
+
+    if (!signature) {
+      return NextResponse.json({ error: 'Unauthorized. Firma criptográfica HMAC ausente' }, { status: 401 });
+    }
+
+    if (!secret) {
+      console.warn("[Webhook Zinli] Rechazado: ZINLI_WEBHOOK_SECRET no configurado.");
+      return NextResponse.json({ error: 'Unauthorized. ZINLI_WEBHOOK_SECRET no configurado en el servidor' }, { status: 401 });
+    }
+
+    const rawBody = await req.text();
+    const expectedSignature = crypto.createHmac('sha256', secret).update(rawBody).digest('hex');
+
+    if (!timingSafeMatch(signature.toLowerCase(), expectedSignature.toLowerCase())) {
+      console.warn("[Webhook Zinli] Firma HMAC inválida detectada.");
+      return NextResponse.json({ error: 'Unauthorized. Firma HMAC inválida' }, { status: 401 });
+    }
+
+    if (!supabase) {
+      return NextResponse.json({ error: 'Supabase no configurado o fuera de línea', success: false }, { status: 503 });
+    }
+
+    const payload = JSON.parse(rawBody);
+    // Payload verificado criptográficamente
     const { referenceId, amountUSD, customerPhone, status } = payload;
     
     if (status !== 'COMPLETED') {
@@ -23,6 +52,20 @@ export async function POST(req: Request) {
 
     if (!customerPhone || typeof amountUSD !== 'number' || isNaN(amountUSD) || amountUSD <= 0) {
       return NextResponse.json({ error: 'Monto o teléfono de cliente inválido' }, { status: 400 });
+    }
+
+    // Idempotencia estricta usando referenceId para impedir doble acreditación por reintento/replay
+    const txId = referenceId ? `zinli_${String(referenceId).trim()}` : '';
+    if (txId) {
+      const { data: existingTx } = await supabase
+        .from('transactions')
+        .select('id')
+        .eq('id', txId)
+        .maybeSingle();
+
+      if (existingTx) {
+        return NextResponse.json({ success: true, message: 'Already processed', idempotent: true });
+      }
     }
 
     const syncId = "kfs-general-db-prod";
@@ -106,6 +149,28 @@ export async function POST(req: Request) {
           await supabase.from('kfs_customers').update({
             kpoints_balance: cust.k_points_balance || 0
           }).eq('phone', customerPhone);
+          if (txId) {
+            await supabase.from('transactions').insert({
+              id: txId,
+              clientId: 'zinli_system',
+              customerId: cust.id,
+              type: 'RECHARGE',
+              amount: amountUSD,
+              paymentMethod: 'ZINLI',
+              status: 'COMPLETED',
+              timestamp: nextUpdatedAt
+            });
+            await supabase.from('kfs_transactions').insert({
+              id: txId,
+              type: 'RECHARGE',
+              amount_usd: amountUSD,
+              currency: 'USD',
+              status: 'COMPLETED',
+              sender_id: 'zinli_system',
+              receiver_id: cust.id,
+              created_at: nextUpdatedAt
+            });
+          }
         } catch (_e) {
           // Relational sync notice
         }

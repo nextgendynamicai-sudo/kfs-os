@@ -9,7 +9,7 @@ import {
   HelpCircle, ChevronDown, Check, MessageCircle, Search, Zap,
   ShieldCheck, BadgeCheck
 } from "lucide-react";
-import { KFS_BRAND } from "../../config/brandConfig";
+import { KFS_BRAND, getOfficialWhatsAppUrl } from "../../config/brandConfig";
 import { Navbar } from "../Navbar";
 import { useKFS } from "../../context/KFSContext";
 
@@ -42,21 +42,21 @@ const REGISTRATION_PROFILES = [
   {
     id: "comercio",
     targetTab: "b2b-onboarding",
-    badge: "Comercio & Punto de Venta",
-    badgeColor: "bg-violet-100 text-violet-800 border-violet-200",
-    accentColor: "from-violet-600 to-indigo-600",
+    badge: "🔥 Oferta Exclusiva $30 / $20 mes",
+    badgeColor: "bg-amber-100 text-amber-900 border-amber-300",
+    accentColor: "from-violet-600 to-amber-500",
     btnColor: "bg-violet-600 hover:bg-violet-700 text-white shadow-violet-600/25",
     icon: Store,
     iconBg: "bg-violet-100 text-violet-700",
     title: "Comercio o Negocio",
-    subtitle: "Punto de Venta POS, inventario y catálogo digital",
-    description: "La solución completa para tiendas, minimarkets, farmacias y restaurantes. Cobra en Bs (Pago Móvil BCV), USD o cripto, factura rápido y vende online por delivery.",
+    subtitle: "$30/mes Todo Incluido · $20/mes Solo Digital",
+    description: "La solución completa para tiendas, minimarkets, farmacias, restaurantes y marcas online. Cobra en Bs (Pago Móvil BCV), USD o mixto, factura rápido y vende 24/7 con tu propia tienda virtual.",
     perks: [
-      "Punto de Venta en la nube con cobro multimoneda y tasa BCV",
-      "Control de inventario en tiempo real y arqueo de caja",
-      "Catálogo online para recibir pedidos directos a WhatsApp"
+      "Plan Todo Incluido ($30/mes): POS Físico BCV Offline + Tienda Web + Inventario + Delivery + Fiscal",
+      "Plan Solo Digital ($20/mes): Vitrina Virtual + Fidelización Axis Points + Pedidos WhatsApp",
+      "Garantía de satisfacción de 7 días sin costos ocultos de instalación"
     ],
-    buttonText: "Afiliar mi Comercio"
+    buttonText: "Activar Oferta Exclusiva"
   },
   {
     id: "rider",
@@ -101,9 +101,9 @@ const REGISTRATION_PROFILES = [
 // Preguntas Frecuentes Desplegables
 const FAQ_ITEMS = [
   {
-    category: "General & Costos",
-    question: "¿El registro para clientes, comercios, promotoras o riders tiene algún costo?",
-    answer: "El registro para Clientes, Promotoras y Riders es 100% gratuito. Para los Comercios, la incorporación requiere la contratación del plan operativo y setup de infraestructura tecnológica (Punto de Venta en la nube, control de inventario, catálogo online y pasarelas de pago multimoneda), sin períodos de prueba gratuitos."
+    category: "General & Oferta Exclusiva",
+    question: "¿Cuánto cuesta afiliar un comercio y el registro para clientes, promotoras o riders?",
+    answer: "El registro para Clientes, Promotoras y Riders es 100% gratuito. Para los Comercios tenemos la Oferta Exclusiva Mensual sin costos ocultos de setup: $30 USD mensuales con Todo Incluido (POS Físico Offline/Online BCV + Tienda Virtual + Catálogo +900 productos + Delivery Directo + Fiscal SENIAT) o $20 USD mensuales en modalidad Solo Digital (Tienda Virtual + Fidelización Axis Points sin POS físico)."
   },
   {
     category: "Inicio de Sesión",
@@ -133,7 +133,7 @@ const FAQ_ITEMS = [
   {
     category: "Modo Demostración",
     question: "¿Cómo puedo probar la plataforma antes de registrarme (Modo Demo)?",
-    answer: "Puedes conocer y probar la interfaz completa tecleando la clave especial '000' en el campo de contraseña en el formulario superior. El sistema activará el entorno interactivo de demostración con datos de prueba para que explores cada panel."
+    answer: "Pulsa el botón verde 'Probar Demo en Vivo' para ingresar en 1 clic a la cuenta aislada de demostración (Bodegón & Market Caracas). Incluye barra interactiva para probar el Panel de Dueño, Caja POS BCV, Kiosko Autoservicio, Tienda Web (/nitro), Tarjeta NFC (/card) y Delivery GPS con datos ficticios aislados que jamás afectan a ningún comercio real."
   },
   {
     category: "Seguridad & Datos",
@@ -199,7 +199,13 @@ export const LoginView = ({
   const [identifier, setIdentifier] = useState("");
   const [password, setPassword] = useState("");
   const [showPassword, setShowPassword] = useState(false);
-  const [selectedRoleOverride, setSelectedRoleOverride] = useState<string | null>(null);
+  const [selectedRoleOverride, setSelectedRoleOverride] = useState<string | null>(() => {
+    if (typeof window !== "undefined") {
+      const p = window.location.pathname.toLowerCase();
+      if (p.startsWith("/arquitecto") || p.startsWith("/core")) return "core";
+    }
+    return null;
+  });
   const [showRoleSelector, setShowRoleSelector] = useState(false);
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [loginSuccess, setLoginSuccess] = useState(false);
@@ -304,7 +310,7 @@ export const LoginView = ({
   );
 
   return (
-    <div className="min-h-screen flex flex-col bg-gradient-to-br from-violet-50 via-slate-50 to-violet-100/70 font-sans selection:bg-violet-600 selection:text-white relative overflow-x-clip">
+    <div className="min-h-screen flex flex-col bg-gradient-to-br from-violet-50 via-slate-50 to-violet-100/70 dark:from-slate-950 dark:via-slate-950 dark:to-violet-950/40 text-slate-900 dark:text-slate-100 font-sans selection:bg-violet-600 selection:text-white relative overflow-x-clip transition-colors">
       
       {/* ========================================================= */}
       {/* FONDO FINTECH AURORA CON ORBES DESENFOCADOS ANIMADOS      */}
@@ -323,26 +329,26 @@ export const LoginView = ({
         {/* CHIP DE PLATAFORMA EN VIVO (LIVE NETWORK PULSE & TASA BCV) */}
         {/* ========================================================= */}
         <div className="flex justify-center -mb-4 sm:-mb-6 z-10 animate-fade-in">
-          <div className="inline-flex items-center gap-2 sm:gap-2.5 px-3.5 sm:px-4 py-1.5 sm:py-2 rounded-full bg-white/90 backdrop-blur-xl border border-violet-200/80 shadow-md shadow-violet-500/10 text-xs font-bold text-slate-700 hover:shadow-lg hover:scale-105 transition-all">
+          <div className="inline-flex items-center gap-2 sm:gap-2.5 px-3.5 sm:px-4 py-1.5 sm:py-2 rounded-full bg-white/90 dark:bg-slate-900/90 backdrop-blur-xl border border-violet-200/80 dark:border-white/10 shadow-md shadow-violet-500/10 text-xs font-bold text-slate-700 dark:text-slate-200 hover:shadow-lg hover:scale-105 transition-all">
             <span className="relative flex h-2.5 w-2.5">
               <span className="animate-ping absolute inline-flex h-full w-full rounded-full bg-emerald-400 opacity-75"></span>
               <span className="relative inline-flex rounded-full h-2.5 w-2.5 bg-emerald-500"></span>
             </span>
-            <span className="text-slate-900 font-extrabold tracking-tight">Red KFS Activa</span>
-            <span className="text-slate-300">|</span>
-            <span className="text-violet-700 font-black">
-              Tasa Oficial BCV: <span className="text-slate-900" suppressHydrationWarning>{bcvRate ? `Bs. ${bcvRate}` : "En línea"}</span>
+            <span className="text-slate-900 dark:text-white font-extrabold tracking-tight">Red KFS Activa</span>
+            <span className="text-slate-300 dark:text-slate-700">|</span>
+            <span className="text-violet-700 dark:text-violet-300 font-black">
+              Tasa Oficial BCV: <span className="text-slate-900 dark:text-white font-mono" suppressHydrationWarning>{bcvRate ? `Bs. ${bcvRate}` : "En línea"}</span>
             </span>
-            <span className="text-slate-300 hidden sm:inline">|</span>
-            <span className="hidden sm:inline-flex items-center gap-1 text-[11px] text-emerald-700 bg-emerald-50 px-2 py-0.5 rounded-full font-bold">
-              100% Operativo
+            <span className="text-slate-300 dark:text-slate-700 hidden sm:inline">|</span>
+            <span className="hidden sm:inline-flex items-center gap-1 text-[11px] text-amber-800 dark:text-amber-300 bg-amber-100/80 dark:bg-amber-500/15 px-2 py-0.5 rounded-full font-black">
+              🔥 Oferta $30 / $20 mes
             </span>
           </div>
         </div>
 
         {/* Ancla para Scroll Suave de la Tarjeta Central */}
         <div id="auth-main-card" className="w-full flex justify-center scroll-mt-24">
-          <div className="w-full max-w-md bg-white/95 backdrop-blur-xl shadow-2xl shadow-violet-200/60 border border-violet-100/80 rounded-[2.5rem] p-6 sm:p-8 animate-fade-in transition-all">
+          <div className="w-full max-w-md bg-white/95 dark:bg-slate-900/95 backdrop-blur-xl shadow-2xl shadow-violet-200/60 dark:shadow-black/50 border border-violet-100/80 dark:border-white/10 rounded-[2.5rem] p-6 sm:p-8 animate-fade-in transition-all">
             
             {/* ========================================================= */}
             {/* CASO 1: SESIÓN ACTIVA DETECTADA                           */}
@@ -410,10 +416,10 @@ export const LoginView = ({
                   >
                     <Shield size={26} />
                   </button>
-                  <h1 className="text-2xl font-black text-slate-900 tracking-tight">
-                    {KFS_BRAND.productAcronym} <span className="text-violet-600">Access</span>
+                  <h1 className="text-2xl font-black text-slate-900 dark:text-white tracking-tight">
+                    {KFS_BRAND.productAcronym} <span className="text-violet-600 dark:text-violet-400">Access</span>
                   </h1>
-                  <p className="text-xs text-slate-500 mt-1 font-medium">
+                  <p className="text-xs text-slate-500 dark:text-slate-400 mt-1 font-medium">
                     Acceso inteligente y unificado para clientes, comercios y equipo
                   </p>
                 </div>
@@ -482,8 +488,8 @@ export const LoginView = ({
                 {/* Formulario Smart SSO */}
                 <form onSubmit={handleSubmitLogin} className="space-y-4">
                   <div className="space-y-1.5">
-                    <label className="block text-xs font-black text-slate-700 uppercase tracking-wider ml-1">
-                      Correo Electrónico o Teléfono
+                    <label className="block text-xs font-black text-slate-700 dark:text-slate-300 uppercase tracking-wider ml-1">
+                      {selectedRoleOverride === "core" ? "Usuario de Equipo (Opcional para Arquitecto)" : "Correo Electrónico o Teléfono"}
                     </label>
                     <div className="relative">
                       <div className="absolute left-4 top-1/2 -translate-y-1/2 text-violet-500">
@@ -491,19 +497,19 @@ export const LoginView = ({
                       </div>
                       <input
                         type="text"
-                        required
+                        required={selectedRoleOverride !== "core"}
                         autoComplete="username"
-                        placeholder="usuario@correo.com o 04141234567"
+                        placeholder={selectedRoleOverride === "core" ? "Dejar vacío para Clave Maestra Arquitecto" : "usuario@correo.com o 04141234567"}
                         value={identifier}
                         onChange={e => { setIdentifier(e.target.value); setLoginSuccess(false); }}
-                        className="w-full bg-slate-50/80 border border-slate-200 focus:border-violet-500 focus:bg-white rounded-2xl pl-11 pr-4 py-3.5 text-slate-900 font-medium placeholder:text-slate-400 focus:outline-none focus:ring-4 focus:ring-violet-500/10 transition-all text-sm"
+                        className="w-full bg-slate-50/80 dark:bg-slate-800/80 border border-slate-200 dark:border-white/10 focus:border-violet-500 focus:bg-white dark:focus:bg-slate-800 rounded-2xl pl-11 pr-4 py-3.5 text-slate-900 dark:text-white font-medium placeholder:text-slate-400 focus:outline-none focus:ring-4 focus:ring-violet-500/10 transition-all text-sm"
                       />
                     </div>
                   </div>
 
                   <div className="space-y-1.5">
                     <div className="flex justify-between items-center ml-1">
-                      <label className="text-xs font-black text-slate-700 uppercase tracking-wider">
+                      <label className="text-xs font-black text-slate-700 dark:text-slate-300 uppercase tracking-wider">
                         Contraseña
                       </label>
                     </div>
@@ -518,7 +524,7 @@ export const LoginView = ({
                         placeholder="Ingresa tu clave de acceso"
                         value={password}
                         onChange={e => { setPassword(e.target.value); setLoginSuccess(false); }}
-                        className="w-full bg-slate-50/80 border border-slate-200 focus:border-violet-500 focus:bg-white rounded-2xl pl-11 pr-11 py-3.5 text-slate-900 font-medium placeholder:text-slate-400 focus:outline-none focus:ring-4 focus:ring-violet-500/10 transition-all text-sm"
+                        className="w-full bg-slate-50/80 dark:bg-slate-800/80 border border-slate-200 dark:border-white/10 focus:border-violet-500 focus:bg-white dark:focus:bg-slate-800 rounded-2xl pl-11 pr-11 py-3.5 text-slate-900 dark:text-white font-medium placeholder:text-slate-400 focus:outline-none focus:ring-4 focus:ring-violet-500/10 transition-all text-sm"
                       />
                       <button
                         type="button"
@@ -718,22 +724,22 @@ export const LoginView = ({
                         setActiveTab("register");
                       }
                     }}
-                    className="w-full text-left p-4 rounded-2xl border-2 border-violet-100 hover:border-violet-500 bg-white hover:bg-violet-50/50 shadow-sm hover:shadow-md transition-all cursor-pointer group flex items-start gap-3.5"
+                    className="w-full text-left p-4 rounded-2xl border-2 border-violet-100 dark:border-white/10 hover:border-violet-500 bg-white dark:bg-slate-800/80 hover:bg-violet-50/50 dark:hover:bg-violet-900/20 shadow-sm hover:shadow-md transition-all cursor-pointer group flex items-start gap-3.5"
                   >
-                    <div className="w-11 h-11 rounded-xl bg-violet-100 group-hover:bg-violet-600 text-violet-600 group-hover:text-white flex items-center justify-center shrink-0 transition-colors shadow-inner">
+                    <div className="w-11 h-11 rounded-xl bg-violet-100 dark:bg-violet-500/20 group-hover:bg-violet-600 text-violet-600 dark:text-violet-300 group-hover:text-white flex items-center justify-center shrink-0 transition-colors shadow-inner">
                       <Store size={22} />
                     </div>
                     <div className="flex-1 min-w-0">
-                      <div className="flex items-center justify-between">
-                        <h3 className="text-sm font-black text-slate-900 group-hover:text-violet-700 transition-colors">
+                      <div className="flex items-center justify-between gap-2">
+                        <h3 className="text-sm font-black text-slate-900 dark:text-white group-hover:text-violet-700 dark:group-hover:text-violet-300 transition-colors">
                           Tengo un Comercio / Negocio
                         </h3>
-                        <span className="text-[10px] font-bold text-violet-600 bg-violet-100 px-2 py-0.5 rounded-full">
-                          B2B POS
+                        <span className="text-[10px] font-black text-amber-800 dark:text-amber-300 bg-amber-100 dark:bg-amber-500/20 px-2 py-0.5 rounded-full shrink-0">
+                          🔥 $30 / $20 mes
                         </span>
                       </div>
-                      <p className="text-xs text-slate-500 mt-1 line-clamp-2 leading-relaxed font-medium">
-                        Punto de venta, catálogo online, facturación fiscal e inventario en tiempo real.
+                      <p className="text-xs text-slate-500 dark:text-slate-400 mt-1 line-clamp-2 leading-relaxed font-medium">
+                        Oferta Exclusiva: $30/mes Todo Incluido (POS + Tienda + Fiscal) o $20/mes Solo Digital.
                       </p>
                     </div>
                     <ChevronRight size={18} className="text-slate-300 group-hover:text-violet-600 group-hover:translate-x-0.5 transition-all self-center" />
@@ -858,10 +864,10 @@ export const LoginView = ({
               <Zap size={14} className="text-violet-600" />
               <span>Perfiles y Accesos KFS OS</span>
             </div>
-            <h2 className="text-2xl sm:text-3xl font-black text-slate-900 tracking-tight">
+            <h2 className="text-2xl sm:text-3xl font-black text-slate-900 dark:text-white tracking-tight">
               ¿Cuál es la cuenta ideal para ti?
             </h2>
-            <p className="text-xs sm:text-sm text-slate-600 leading-relaxed font-medium">
+            <p className="text-xs sm:text-sm text-slate-600 dark:text-slate-400 leading-relaxed font-medium">
               Conoce para qué sirve cada tipo de registro en la red Axis Nitro y accede con un solo clic al formulario correspondiente según tus objetivos.
             </p>
           </div>
@@ -873,7 +879,7 @@ export const LoginView = ({
               return (
                 <div
                   key={profile.id}
-                  className="bg-white/95 backdrop-blur-md rounded-3xl p-6 sm:p-7 border-2 border-slate-100 hover:border-violet-300 shadow-xl shadow-slate-200/50 hover:shadow-2xl hover:shadow-violet-200/40 transition-all duration-300 flex flex-col justify-between group relative overflow-hidden"
+                  className="bg-white/95 dark:bg-slate-900/95 backdrop-blur-md rounded-3xl p-6 sm:p-7 border-2 border-slate-100 dark:border-white/10 hover:border-violet-300 dark:hover:border-violet-500/40 shadow-xl shadow-slate-200/50 dark:shadow-black/40 hover:shadow-2xl transition-all duration-300 flex flex-col justify-between group relative overflow-hidden"
                 >
                   {/* Barra decorativa superior con degradado temático */}
                   <div className={`absolute top-0 left-0 right-0 h-1.5 bg-gradient-to-r ${profile.accentColor}`} />
@@ -890,15 +896,15 @@ export const LoginView = ({
                     </div>
 
                     {/* Títulos y Subtítulos */}
-                    <h3 className="text-lg sm:text-xl font-black text-slate-900 group-hover:text-violet-700 transition-colors">
+                    <h3 className="text-lg sm:text-xl font-black text-slate-900 dark:text-white group-hover:text-violet-700 dark:group-hover:text-violet-300 transition-colors">
                       {profile.title}
                     </h3>
-                    <p className="text-xs font-bold text-violet-600 mt-0.5">
+                    <p className="text-xs font-bold text-violet-600 dark:text-violet-400 mt-0.5">
                       {profile.subtitle}
                     </p>
 
                     {/* Descripción Explicativa (Para qué sirve) */}
-                    <p className="text-xs sm:text-[13px] text-slate-600 mt-3 leading-relaxed font-medium">
+                    <p className="text-xs sm:text-[13px] text-slate-600 dark:text-slate-300 mt-3 leading-relaxed font-medium">
                       {profile.description}
                     </p>
 
@@ -934,9 +940,9 @@ export const LoginView = ({
                     )}
 
                     {/* Beneficios Clave */}
-                    <div className="mt-4 pt-4 border-t border-slate-100 space-y-2">
+                    <div className="mt-4 pt-4 border-t border-slate-100 dark:border-white/10 space-y-2">
                       {profile.perks.map((perk, idx) => (
-                        <div key={idx} className="flex items-start gap-2 text-xs text-slate-700 font-medium">
+                        <div key={idx} className="flex items-start gap-2 text-xs text-slate-700 dark:text-slate-300 font-medium">
                           <CheckCircle2 size={15} className="text-emerald-500 shrink-0 mt-0.5" />
                           <span>{perk}</span>
                         </div>
@@ -972,10 +978,10 @@ export const LoginView = ({
               <HelpCircle size={14} className="text-indigo-600" />
               <span>Preguntas Frecuentes (FAQ)</span>
             </div>
-            <h2 className="text-2xl sm:text-3xl font-black text-slate-900 tracking-tight">
+            <h2 className="text-2xl sm:text-3xl font-black text-slate-900 dark:text-white tracking-tight">
               Todo lo que necesitas saber
             </h2>
-            <p className="text-xs sm:text-sm text-slate-600 leading-relaxed font-medium">
+            <p className="text-xs sm:text-sm text-slate-600 dark:text-slate-400 leading-relaxed font-medium">
               Respuestas directas a las consultas más habituales sobre accesos, registros, pagos y seguridad en la plataforma.
             </p>
 
@@ -987,7 +993,7 @@ export const LoginView = ({
                 value={faqSearch}
                 onChange={(e) => setFaqSearch(e.target.value)}
                 placeholder="Buscar duda o palabra clave (ej. costo, pago, bcv)..."
-                className="w-full bg-white/90 border border-slate-200 focus:border-violet-500 rounded-2xl pl-10 pr-4 py-2.5 text-xs text-slate-900 font-medium placeholder:text-slate-400 focus:outline-none focus:ring-4 focus:ring-violet-500/10 shadow-sm transition-all"
+                className="w-full bg-white/90 dark:bg-slate-900/90 border border-slate-200 dark:border-white/10 focus:border-violet-500 rounded-2xl pl-10 pr-4 py-2.5 text-xs text-slate-900 dark:text-white font-medium placeholder:text-slate-400 focus:outline-none focus:ring-4 focus:ring-violet-500/10 shadow-sm transition-all"
               />
               {faqSearch && (
                 <button
@@ -1009,8 +1015,8 @@ export const LoginView = ({
                 return (
                   <div
                     key={index}
-                    className={`bg-white/95 backdrop-blur-md rounded-2xl border transition-all duration-200 overflow-hidden shadow-sm ${
-                      isOpen ? "border-violet-300 ring-4 ring-violet-500/5 shadow-md" : "border-slate-100 hover:border-slate-200"
+                    className={`bg-white/95 dark:bg-slate-900/95 backdrop-blur-md rounded-2xl border transition-all duration-200 overflow-hidden shadow-sm ${
+                      isOpen ? "border-violet-300 dark:border-violet-500/50 ring-4 ring-violet-500/5 shadow-md" : "border-slate-100 dark:border-white/10 hover:border-slate-200 dark:hover:border-white/20"
                     }`}
                   >
                     <button
@@ -1019,14 +1025,14 @@ export const LoginView = ({
                       className="w-full p-4 sm:p-5 text-left flex items-center justify-between gap-4 cursor-pointer border-none bg-transparent"
                     >
                       <div className="flex items-center gap-3">
-                        <span className="w-7 h-7 rounded-xl bg-violet-50 text-violet-700 flex items-center justify-center shrink-0 text-xs font-black">
+                        <span className="w-7 h-7 rounded-xl bg-violet-50 dark:bg-violet-500/15 text-violet-700 dark:text-violet-300 flex items-center justify-center shrink-0 text-xs font-black">
                           {index + 1}
                         </span>
                         <div>
-                          <span className="text-[10px] font-bold text-violet-600 uppercase tracking-wider block mb-0.5">
+                          <span className="text-[10px] font-bold text-violet-600 dark:text-violet-400 uppercase tracking-wider block mb-0.5">
                             {faq.category}
                           </span>
-                          <h4 className="text-xs sm:text-sm font-black text-slate-800">
+                          <h4 className="text-xs sm:text-sm font-black text-slate-800 dark:text-slate-100">
                             {faq.question}
                           </h4>
                         </div>
@@ -1034,13 +1040,13 @@ export const LoginView = ({
                       <ChevronDown
                         size={18}
                         className={`text-slate-400 shrink-0 transition-transform duration-300 ${
-                          isOpen ? "rotate-180 text-violet-600" : ""
+                          isOpen ? "rotate-180 text-violet-600 dark:text-violet-400" : ""
                         }`}
                       />
                     </button>
 
                     {isOpen && (
-                      <div className="px-4 pb-5 pt-1 sm:px-5 border-t border-slate-50 animate-fade-in text-xs sm:text-[13px] text-slate-600 leading-relaxed font-medium pl-14">
+                      <div className="px-4 pb-5 pt-1 sm:px-5 border-t border-slate-50 dark:border-white/5 animate-fade-in text-xs sm:text-[13px] text-slate-600 dark:text-slate-300 leading-relaxed font-medium pl-14">
                         {faq.answer}
                       </div>
                     )}
@@ -1068,7 +1074,7 @@ export const LoginView = ({
               </p>
             </div>
             <a
-              href="https://wa.me/584141234567?text=Hola,%20deseo%20m%C3%A1s%20informaci%C3%B3n%20y%20asesor%C3%ADa%20sobre%20Axis%20Nitro%20/%20KFS%20OS."
+              href={getOfficialWhatsAppUrl("Hola, deseo más información y asesoría oficial sobre Axis Nitro / KFS OS.")}
               target="_blank"
               rel="noopener noreferrer"
               className="shrink-0 px-6 py-3.5 rounded-2xl bg-white text-indigo-900 hover:bg-indigo-50 active:scale-95 font-black text-xs sm:text-sm transition-all shadow-lg flex items-center gap-2 no-underline cursor-pointer"

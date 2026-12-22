@@ -1,13 +1,24 @@
 import { NextResponse } from 'next/server';
 import { createClient } from '@supabase/supabase-js';
 
-const supabaseUrl = process.env.NEXT_PUBLIC_SUPABASE_URL || '';
-const supabaseKey = process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY || '';
-const isConfigured = Boolean(supabaseUrl && typeof supabaseUrl === 'string' && supabaseUrl.startsWith('http') && !supabaseUrl.includes('[SENSITIVE]') && supabaseKey && !supabaseKey.includes('[SENSITIVE]'));
+const cleanEnv = (val?: string) => (val ? val.replace(/[\uFEFF\u200B]/g, '').trim() : '');
+const supabaseUrl = cleanEnv(process.env.NEXT_PUBLIC_SUPABASE_URL);
+const supabaseKey = cleanEnv(process.env.SUPABASE_SERVICE_ROLE_KEY) || cleanEnv(process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY);
+const isConfigured = Boolean(supabaseUrl && supabaseUrl.startsWith('http') && !supabaseUrl.includes('[SENSITIVE]') && supabaseKey && !supabaseKey.includes('[SENSITIVE]'));
 const supabase = isConfigured ? createClient(supabaseUrl, supabaseKey) : null;
 
 export async function POST(req: Request) {
   try {
+    const origin = req.headers.get('origin') || '';
+    const host = req.headers.get('host') || '';
+    const secFetchSite = req.headers.get('sec-fetch-site') || '';
+    const internalSecret = req.headers.get('x-kfs-internal-secret') || '';
+    const serverSecret = cleanEnv(process.env.KFS_INTERNAL_SECRET) || cleanEnv(process.env.INTERNAL_SERVICE_KEY);
+    const hasInternalSecret = Boolean(serverSecret && internalSecret === serverSecret);
+    if (!hasInternalSecret && (secFetchSite === 'cross-site' || (origin && host && !origin.includes(host)))) {
+      return NextResponse.json({ error: 'Cross-origin payout request rejected.' }, { status: 403 });
+    }
+
     const body = await req.json();
     const { userId, role, amountUSD, bankDetails } = body;
 

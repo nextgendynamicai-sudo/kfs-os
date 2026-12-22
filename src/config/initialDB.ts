@@ -20,8 +20,8 @@ export const initialDB = {
       walletBalanceUSD: 0,
       salesUSD: 0,
       subscription: {
-        plan_type: 'contract_b2b_chacao',
-        monthly_fee_usd: 100.00,
+        plan_type: 'exclusive_full_30',
+        monthly_fee_usd: 30.00,
         contract_duration_days: 90,
         billing_day_of_month: 5,
         contract_start_date: new Date().toISOString(),
@@ -33,7 +33,7 @@ export const initialDB = {
       },
       storeSettings: {
         bioText: "En esta tienda podrás canjear tus Axis Points. Mira todo lo que tenemos para ti",
-        themeColor: "#C5A184",
+        themeColor: "#7C3AED",
         typography: "font-sans",
         layoutType: "grid",
         profilePicUrl: "https://cdn-icons-png.flaticon.com/512/3063/3063822.png"

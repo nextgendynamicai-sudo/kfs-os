@@ -86,7 +86,7 @@ export function SelfCheckoutKioskView({ onExitKiosk }: { onExitKiosk: () => void
         name: product.name,
         priceUSD: product.priceUSD || 0,
         quantity: 1,
-        image: product.image,
+        image: product.image || product.imgUrl,
         category: product.category
       }];
     });
@@ -109,7 +109,7 @@ export function SelfCheckoutKioskView({ onExitKiosk }: { onExitKiosk: () => void
   };
 
   const subtotalUSD = cart.reduce((acc, item) => acc + (item.priceUSD * item.quantity), 0);
-  const bcvUsdRate = rates?.USD || 36.45;
+  const bcvUsdRate = rates?.USD || 745.64;
   const totalBs = subtotalUSD * bcvUsdRate;
 
   const handleConfirmPurchase = async () => {
@@ -151,14 +151,25 @@ export function SelfCheckoutKioskView({ onExitKiosk }: { onExitKiosk: () => void
     }
   };
 
+  const isDemoKiosk = Boolean(
+    activeClient?.isDemoUser ||
+    currentUser?.isDemoUser ||
+    activeClient?.id === "demo-comercio-kfs"
+  );
+
   const handleExitKioskSubmit = () => {
-    const masterPin = process.env.NEXT_PUBLIC_GHOST_TRAP_PIN || "1234";
-    const corePass = process.env.NEXT_PUBLIC_CORE_PASSWORD || "199521";
-    if (exitPin === masterPin || exitPin === corePass || exitPin === "199521." || exitPin === "0000") {
+    const configuredPin = String(activeClient?.storeSettings?.kioskPin || "1234");
+    const ghostPin = process.env.NEXT_PUBLIC_GHOST_TRAP_PIN;
+    const corePass = process.env.NEXT_PUBLIC_CORE_PASSWORD;
+    if (
+      exitPin === configuredPin ||
+      (ghostPin && exitPin === String(ghostPin)) ||
+      (corePass && exitPin === String(corePass))
+    ) {
       setShowExitModal(false);
       onExitKiosk();
     } else {
-      setExitError("PIN incorrecto. Acceso denegado.");
+      setExitError("PIN incorrecto. Verifica el PIN de supervisor de 4 dígitos.");
     }
   };
 
@@ -243,13 +254,20 @@ export function SelfCheckoutKioskView({ onExitKiosk }: { onExitKiosk: () => void
                 onClick={() => addToCart(product)}
                 className="bg-slate-900/90 border border-white/10 hover:border-amber-500/50 rounded-3xl p-4 flex flex-col justify-between transition-all duration-300 hover:scale-[1.02] cursor-pointer group shadow-xl relative overflow-hidden"
               >
-                <div className="relative w-full h-36 rounded-2xl bg-black/40 overflow-hidden mb-3">
-                  <img
-                    src={product.image || "https://images.unsplash.com/photo-1542838132-92c53300491e?w=500&auto=format&fit=crop&q=60"}
-                    alt={product.name}
-                    className="w-full h-full object-cover group-hover:scale-110 transition-transform duration-500"
-                  />
-                  <span className="absolute top-2 right-2 bg-black/70 backdrop-blur-md text-amber-400 font-mono font-black text-xs px-2.5 py-1 rounded-full border border-amber-500/30">
+                <div className="relative w-full h-36 rounded-2xl bg-white p-2 overflow-hidden mb-3 flex items-center justify-center">
+                  {product.image || product.imgUrl ? (
+                    <img
+                      src={product.image || product.imgUrl}
+                      alt={product.name}
+                      className="w-full h-full object-contain group-hover:scale-105 transition-transform duration-300"
+                      onError={(e: any) => {
+                        e.currentTarget.style.display = "none";
+                      }}
+                    />
+                  ) : (
+                    <Store size={36} className="text-slate-300" />
+                  )}
+                  <span className="absolute top-2 right-2 bg-slate-950/85 backdrop-blur-md text-amber-400 font-mono font-black text-xs px-2.5 py-1 rounded-full border border-amber-500/30">
                     ${(product.priceUSD || 0).toFixed(2)}
                   </span>
                 </div>
@@ -434,24 +452,44 @@ export function SelfCheckoutKioskView({ onExitKiosk }: { onExitKiosk: () => void
             </div>
 
             <h3 className="text-lg font-black text-white">Seguridad del Kiosko</h3>
-            <p className="text-xs text-gray-400">Ingresa la clave maestra o PIN de supervisor para salir del modo Autoservicio.</p>
+            <p className="text-xs text-gray-400">Ingresa el PIN de supervisor para salir del modo Autoservicio.</p>
+            {isDemoKiosk && (
+              <div className="bg-emerald-500/15 border border-emerald-500/30 rounded-xl px-3 py-2 text-[11px] font-bold text-emerald-300">
+                Vista Previa Activa · PIN de supervisor: <span className="font-mono font-black">1234</span>
+              </div>
+            )}
 
             <input
               type="password"
-              placeholder="PIN de Supervisor"
+              placeholder="PIN de Supervisor (Ej: 1234)"
               value={exitPin}
               onChange={(e) => setExitPin(e.target.value)}
+              onKeyDown={(e) => e.key === "Enter" && handleExitKioskSubmit()}
               className="w-full bg-black/60 border border-white/20 focus:border-amber-500 rounded-xl px-4 py-3 text-center text-white font-mono font-black text-lg focus:outline-none"
             />
             {exitError && <p className="text-xs text-red-500 font-bold">{exitError}</p>}
 
-            <button
-              type="button"
-              onClick={handleExitKioskSubmit}
-              className="w-full py-3.5 bg-amber-500 text-black font-black rounded-xl text-xs uppercase tracking-widest hover:bg-amber-400 transition-all"
-            >
-              Confirmar Salida
-            </button>
+            <div className="space-y-2">
+              <button
+                type="button"
+                onClick={handleExitKioskSubmit}
+                className="w-full py-3.5 bg-amber-500 text-black font-black rounded-xl text-xs uppercase tracking-widest hover:bg-amber-400 transition-all cursor-pointer border-none"
+              >
+                Confirmar Salida
+              </button>
+              {isDemoKiosk && (
+                <button
+                  type="button"
+                  onClick={() => {
+                    setShowExitModal(false);
+                    onExitKiosk();
+                  }}
+                  className="w-full py-2.5 bg-white/10 hover:bg-white/15 text-slate-200 font-bold rounded-xl text-xs transition-all cursor-pointer border border-white/10"
+                >
+                  Volver directo al Panel Dueño
+                </button>
+              )}
+            </div>
           </div>
         </div>
       )}

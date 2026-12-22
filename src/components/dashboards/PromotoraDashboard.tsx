@@ -121,7 +121,7 @@ export const PromotoraDashboard = ({ db, setDb, currentUser, registerClient, upg
   }, []);
 
   return (
-    <div className="min-h-screen bg-slate-50 pb-24 font-sans text-violet-950 relative">
+    <div className="min-h-screen bg-slate-50 pb-24 font-sans text-violet-950 relative overflow-x-clip">
       {/* Wavy Header */}
       <div className="bg-gradient-to-br from-violet-900 to-violet-950 rounded-b-[3rem] shadow-xl shadow-violet-900/20 pt-6 pb-12 px-6 text-white relative z-10 border-b border-violet-800">
         <div className="flex justify-between items-center mb-6">
@@ -140,13 +140,13 @@ export const PromotoraDashboard = ({ db, setDb, currentUser, registerClient, upg
             </div>
         </div>
 
-        <div className="flex items-center gap-4">
+        <div className="flex items-center gap-3.5 min-w-0">
           <div className="w-16 h-16 bg-violet-600 rounded-full flex items-center justify-center text-white font-black text-2xl flex-shrink-0 shadow-lg border-4 border-violet-800 relative z-20">
             <ProfileAvatarEditor currentUser={currentUser} />
           </div>
-          <div>
-            <h2 className="text-xl md:text-2xl font-black tracking-tight truncate text-white">{currentUser.name}</h2>
-            <p className="text-violet-300 font-mono text-xs mt-1 bg-violet-950/50 inline-block px-2 py-0.5 rounded-md border border-violet-800">{currentUser.phone}</p>
+          <div className="min-w-0 flex-1">
+            <h2 className="text-lg sm:text-2xl font-black tracking-tight truncate text-white">{currentUser.name}</h2>
+            <p className="text-violet-300 font-mono text-xs mt-1 bg-violet-950/50 inline-block px-2 py-0.5 rounded-md border border-violet-800 max-w-full truncate">{currentUser.phone}</p>
           </div>
         </div>
       </div>
@@ -514,14 +514,14 @@ export const PromotoraDashboard = ({ db, setDb, currentUser, registerClient, upg
                               {c.account_tier === 'free' && (
                                 <button
                                   onClick={() => upgradeToPremium(c.id, currentUser.id)}
-                                  className="bg-gradient-to-r from-violet-600 to-amber-500 text-white px-2 py-0.5 rounded text-[9px] font-black uppercase tracking-wider hover:opacity-90 transition-opacity whitespace-nowrap shadow-sm cursor-pointer border-none"
+                                  className="bg-gradient-to-r from-violet-600 to-amber-500 text-white px-2.5 py-0.5 rounded-lg text-[10px] font-black uppercase tracking-wider hover:opacity-90 transition-opacity whitespace-nowrap shadow-sm cursor-pointer border-none"
                                 >
-                                  Upgrade $5
+                                  Activar Plan (${c.business_preset === 'AXIS-ONLY' ? '20' : '30'}/m)
                                 </button>
                               )}
                               {c.account_tier === 'premium' && (
-                                <span className="bg-violet-100 text-violet-700 border border-violet-200 px-2 py-0.5 rounded text-[9px] font-black uppercase tracking-wider shadow-sm">
-                                  Premium
+                                <span className="bg-violet-100 text-violet-700 border border-violet-200 px-2.5 py-0.5 rounded-lg text-[10px] font-black uppercase tracking-wider shadow-sm">
+                                  Oferta Activa
                                 </span>
                               )}
                             </div>
@@ -799,15 +799,15 @@ export const PromotoraDashboard = ({ db, setDb, currentUser, registerClient, upg
         />
       )}
 
-      {/* FIXED BOTTOM NAVIGATION - PREMIUM GLASS CARDS */}
-      <div className="fixed bottom-0 inset-x-0 z-50 bg-slate-950/80 backdrop-blur-2xl border-t border-violet-500/20 shadow-[0_-10px_40px_rgba(15,23,42,0.6)] py-3 px-4 safe-pb">
-        <div className="max-w-5xl mx-auto flex items-center justify-start sm:justify-center gap-3 overflow-x-auto no-scrollbar py-1 px-2">
+      {/* FIXED BOTTOM NAVIGATION - 100% FIT ON 360PX MOBILE */}
+      <nav aria-label="Navegación de Promotora" className="fixed bottom-0 inset-x-0 z-50 bg-slate-950/90 backdrop-blur-2xl border-t border-violet-500/25 shadow-[0_-10px_40px_rgba(15,23,42,0.6)] py-2 px-2 sm:px-4 safe-pb pb-[max(0.5rem,env(safe-area-inset-bottom))]">
+        <div className="max-w-2xl mx-auto grid grid-cols-5 gap-1.5 sm:gap-2.5">
           {[
             { id: "panel", icon: Activity, label: "Panel" },
             { id: "ventas", icon: Sparkles, label: "Kit Ventas" },
             { id: "negocios", icon: Store, label: "Comercios", badge: myClients.length },
-            { id: "vendedores", icon: Briefcase, label: "Vendedores", badge: (db.vendedores || []).filter((v: any) => v.promotoraId === currentUser.id).length },
-            { id: "afiliados", icon: Users, label: "Afiliados", badge: myCustomers.length }
+            { id: "vendedores", icon: Briefcase, label: "Cajeros", badge: (db.vendedores || []).filter((v: any) => v.promotoraId === currentUser.id).length },
+            { id: "afiliados", icon: Users, label: "Clientes", badge: myCustomers.length }
           ].map(tab => {
             const Icon = tab.icon;
             const isActive = activeTab === tab.id;
@@ -815,28 +815,28 @@ export const PromotoraDashboard = ({ db, setDb, currentUser, registerClient, upg
               <button
                 key={tab.id}
                 onClick={() => setActiveTab(tab.id)}
-                className={`relative flex flex-col items-center justify-center min-w-[76px] px-4 py-2.5 rounded-2xl cursor-pointer transition-all duration-300 border backdrop-blur-md flex-shrink-0 ${
+                className={`relative flex flex-col items-center justify-center py-2 px-1 rounded-2xl cursor-pointer transition-all duration-200 border backdrop-blur-md min-w-0 ${
                   isActive
-                    ? 'bg-gradient-to-b from-violet-600/90 to-indigo-700/90 border-violet-400/50 text-white shadow-[0_4px_20px_rgba(124,58,237,0.4)] scale-105'
-                    : 'bg-white/10 hover:bg-white/15 border-white/10 text-slate-300 hover:text-white hover:border-violet-400/30'
+                    ? 'bg-gradient-to-b from-violet-600 to-indigo-700 border-violet-400/60 text-white shadow-[0_4px_16px_rgba(124,58,237,0.45)]'
+                    : 'bg-white/5 hover:bg-white/15 border-white/10 text-slate-300 hover:text-white'
                 }`}
               >
-                <div className="relative flex items-center justify-center mb-1">
-                  <Icon size={20} strokeWidth={isActive ? 2.5 : 2} className={isActive ? 'text-white drop-shadow-[0_0_8px_rgba(255,255,255,0.6)]' : 'text-violet-300'} />
+                <div className="relative flex items-center justify-center mb-0.5">
+                  <Icon size={18} strokeWidth={isActive ? 2.5 : 2} className={isActive ? 'text-white' : 'text-violet-300'} />
                   {tab.badge ? (
-                    <span className="absolute -top-2 -right-3 bg-red-500 text-white text-[9px] font-black px-1.5 py-0.2 rounded-full border border-slate-900 animate-pulse shadow-sm">
+                    <span className="absolute -top-1.5 -right-2.5 bg-amber-500 text-slate-950 text-[10px] font-black min-w-[16px] h-4 px-1 rounded-full flex items-center justify-center shadow-sm">
                       {tab.badge}
                     </span>
                   ) : null}
                 </div>
-                <span className={`text-[10px] font-extrabold tracking-tight whitespace-nowrap text-center ${isActive ? 'text-white' : 'text-slate-300'}`}>
+                <span className={`text-[10px] sm:text-[11px] font-extrabold tracking-tight truncate w-full text-center ${isActive ? 'text-white' : 'text-slate-300'}`}>
                   {tab.label}
                 </span>
               </button>
             )
           })}
         </div>
-      </div>
+      </nav>
       {/* Modal Alta Exprés en 3 Pasos */}
       <ExpressMerchantOnboardingModal
         isOpen={showExpressRegister}

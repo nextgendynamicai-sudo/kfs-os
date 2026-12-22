@@ -37,7 +37,7 @@ export function clientToTenant(
   // Branding seguro con fallbacks armónicos
   const rawSettings = client.storeSettings || {};
   const branding: TenantBranding = {
-    themeColor: rawSettings.themeColor || "#C5A184",
+    themeColor: rawSettings.themeColor || "#7C3AED",
     secondaryColor: rawSettings.secondaryColor || "#1E1B4B",
     logoUrl: rawSettings.profilePicUrl || client.avatar || "https://cdn-icons-png.flaticon.com/512/3063/3063822.png",
     bannerUrl: rawSettings.bannerUrl || "https://images.unsplash.com/photo-1556742049-0a67e55722c0?w=1200&auto=format&fit=crop&q=60",
@@ -136,7 +136,7 @@ export function getDefaultTenant(): Tenant {
     rating: 5.0,
     reviewCount: 0,
     branding: {
-      themeColor: "#C5A184",
+      themeColor: "#7C3AED",
       secondaryColor: "#1E1B4B",
       logoUrl: "https://cdn-icons-png.flaticon.com/512/3063/3063822.png",
       bannerUrl: "https://images.unsplash.com/photo-1556742049-0a67e55722c0?w=1200&auto=format&fit=crop&q=60",

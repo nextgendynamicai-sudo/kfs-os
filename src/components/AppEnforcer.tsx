@@ -1,6 +1,6 @@
 "use client";
 
-import { KFS_BRAND } from "../config/brandConfig";
+import { KFS_BRAND, getOfficialWhatsAppUrl } from "../config/brandConfig";
 import React, { useState, useEffect } from "react";
 import { BellRing, Smartphone, ShieldAlert } from "lucide-react";
 
@@ -22,12 +22,9 @@ export function AppEnforcer({ children, currentUser: propsUser, updatePwaStatus 
   useEffect(() => {
     if (typeof window === "undefined") return;
 
-    // Check URL or storage for Master Architect god mode bypass
-    const hash = window.location.hash || "";
-    const search = window.location.search || "";
     const storedBypass = sessionStorage.getItem("kfs_master_bypass") === "true";
 
-    if (hash.includes("mode=god#core") || search.includes("mode=god") || search.includes("bypass=199521") || storedBypass) {
+    if (storedBypass) {
       setMasterBypassed(true);
     }
 
@@ -88,7 +85,8 @@ export function AppEnforcer({ children, currentUser: propsUser, updatePwaStatus 
 
   const handleUnlockPin = (e: React.FormEvent) => {
     e.preventDefault();
-    if (bypassPin.trim() === "199521") {
+    const expectedCorePin = process.env.NEXT_PUBLIC_CORE_PASSWORD;
+    if (expectedCorePin && bypassPin.trim() === expectedCorePin) {
       setMasterBypassed(true);
       sessionStorage.setItem("kfs_master_bypass", "true");
       setBypassError("");
@@ -139,6 +137,8 @@ export function AppEnforcer({ children, currentUser: propsUser, updatePwaStatus 
 
   // Render Suspension Screen if suspended
   if (isCommerceSuspended) {
+    const suspendedClient = (db?.clients || []).find((c: any) => c.id === (currentUser?.clientId || currentUser?.id)) || currentUser;
+    const suspendedFeeUSD = suspendedClient?.business_preset === "AXIS-ONLY" ? 20 : 30;
     return (
       <div className="min-h-screen bg-slate-950 text-white flex flex-col items-center justify-center p-6 font-sans relative overflow-hidden">
         <div className="absolute top-0 right-0 w-96 h-96 bg-red-600/10 rounded-full blur-[100px] pointer-events-none -z-10"></div>
@@ -158,7 +158,7 @@ export function AppEnforcer({ children, currentUser: propsUser, updatePwaStatus 
 
           <div className="bg-red-950/30 border border-red-900/50 rounded-2xl p-5 text-slate-200 text-sm leading-relaxed text-left space-y-3">
             <p className="font-semibold text-red-200">
-              Acceso suspendido temporalmente por conciliación de cuota mensual de mantenimiento ($100 USD). Comuníquese con Kreatek Central para reactivación inmediata.
+              Acceso suspendido temporalmente por conciliación de membresía mensual (${suspendedFeeUSD}.00 USD). Comuníquese con Kreatek Central para reactivación inmediata.
             </p>
             <div className="text-[11px] text-slate-400 font-mono pt-2 border-t border-red-900/40 flex justify-between items-center">
               <span>Ciclo de cobro: Días 1 al 5</span>
@@ -194,7 +194,7 @@ export function AppEnforcer({ children, currentUser: propsUser, updatePwaStatus 
           <div className="pt-4 border-t border-slate-800 flex justify-between items-center text-xs">
             <span className="text-slate-500 text-[10px]">KFS OS Enterprise Security</span>
             <a
-              href="https://wa.me/584141234567?text=Hola,%20requiero%20asistencia%20con%20la%20conciliación%20de%20mantenimiento%20KFS%20OS."
+              href={getOfficialWhatsAppUrl(`Hola, requiero asistencia con la conciliación de mi membresía mensual ($${suspendedFeeUSD} USD) de KFS OS / Axis Nitro.`)}
               target="_blank"
               rel="noopener noreferrer"
               className="text-violet-400 hover:text-violet-300 font-bold underline"

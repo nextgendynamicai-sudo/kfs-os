@@ -1,6 +1,6 @@
 "use client";
 
-import { KFS_BRAND } from "../config/brandConfig";
+import { KFS_BRAND, getOfficialWhatsAppUrl } from "../config/brandConfig";
 import React, { useState, useEffect, useRef } from "react";
 import {
   Camera, Upload, ShoppingCart, TrendingUp, Users, DollarSign,
@@ -288,18 +288,12 @@ export default function Home() {
   const handleUnlockGhostTrap = () => {
     const ghostPin = process.env.NEXT_PUBLIC_GHOST_TRAP_PIN || "1234";
     const corePass = process.env.NEXT_PUBLIC_CORE_PASSWORD || "199521";
-    if (ghostPassword === ghostPin || ghostPassword === corePass || ghostPassword === "199521.") {
+    if (ghostPassword === ghostPin || ghostPassword === corePass) {
       setGhostTrapLocked(false);
       setGhostPassword("");
       setGhostError("");
       showToast("Terminal desbloqueado con éxito (Master).", "success");
       logAction("Dueño/Arquitecto", "GHOST_TRAP_UNLOCK", "El Protocolo Ghost fue desbloqueado usando Clave Maestra.");
-    } else if (ghostPassword === "0000") {
-      setGhostTrapLocked(false);
-      setGhostPassword("");
-      setGhostError("");
-      showToast("Terminal desbloqueado por Supervisor.", "error");
-      logAction("Supervisor", "GHOST_TRAP_OVERRIDE", "ALERTA ROJA: El Protocolo Ghost fue evadido usando el PIN de contingencia (Supervisor).");
     } else {
       setGhostError("Clave incorrecta. Acceso denegado.");
     }
@@ -351,16 +345,49 @@ export default function Home() {
   }, [currentUser, isUserValid, logout, setView, showToast, setCurrentUser]);
 
   
-  // Auto-iniciar sesión S25 Ultra Offline exclusivamente cuando se navega con ?mode=s25 o ?s25=true
+  // Auto-iniciar Vista Previa Comercial cuando se navega con ?demo=true, ?mode=s25, ?s25=true o ?view=...
   useEffect(() => {
+    if (isBooting) return;
     if (typeof window !== "undefined") {
       const searchParams = new URLSearchParams(window.location.search);
-      const isS25Param = searchParams.get("mode") === "s25" || searchParams.get("s25") === "true";
-      if (isS25Param && !currentUser && loadDemoCommerce) {
-        loadDemoCommerce("dueño");
+      const isDemoParam =
+        searchParams.get("demo") === "true" ||
+        searchParams.get("mode") === "s25" ||
+        searchParams.get("s25") === "true";
+      const requestedView = searchParams.get("view");
+
+      if (isDemoParam && loadDemoCommerce) {
+        try {
+          sessionStorage.setItem("kfs_demo_session", "true");
+        } catch {}
+
+        let targetView = "client";
+        if (requestedView === "rider") {
+          loadDemoCommerce("rider");
+          targetView = "rider";
+        } else if (requestedView === "vendedor") {
+          loadDemoCommerce("vendedor");
+          targetView = "vendedor";
+        } else if (requestedView === "customer" || requestedView === "marketplace") {
+          loadDemoCommerce("customer");
+          targetView = requestedView;
+        } else if (requestedView === "promotora") {
+          loadDemoCommerce("promotora");
+          targetView = "promotora";
+        } else {
+          loadDemoCommerce("dueño");
+          if (requestedView && ["client", "axis_nitro_pos", "self-checkout-kiosk"].includes(requestedView)) {
+            targetView = requestedView;
+          }
+        }
+        setView(targetView);
+        window.history.replaceState({ view: targetView }, "", `${window.location.pathname}#${targetView}`);
+      } else if (requestedView === "b2b-onboarding") {
+        setView("b2b-onboarding");
+        window.history.replaceState({ view: "b2b-onboarding" }, "", `${window.location.pathname}#b2b-onboarding`);
       }
     }
-  }, [currentUser, loadDemoCommerce]);
+  }, [isBooting, loadDemoCommerce, setView]);
 
   const validViews = ["landing", "rewards", "axis_nitro_pos", "nitro_pos", "b2b-onboarding", "login", "marketplace", "customer", "core", "promotora", "client", "vendedor", "rider", "self-checkout-kiosk"];
   let normalizedView = view === "dueño" ? "client" : (view === "nitro_pos" ? "axis_nitro_pos" : view);
@@ -382,7 +409,21 @@ export default function Home() {
   useEffect(() => {
     if (typeof window !== "undefined") {
       const searchParams = new URLSearchParams(window.location.search);
-      const hasAccessParams = searchParams.has("demo") || searchParams.has("role") || searchParams.has("ref") || searchParams.has("referral") || searchParams.has("code") || searchParams.has("promotoraId");
+      let isDemoSession = false;
+      try {
+        isDemoSession = sessionStorage.getItem("kfs_demo_session") === "true";
+      } catch {}
+      const hasAccessParams =
+        isDemoSession ||
+        searchParams.has("demo") ||
+        searchParams.has("mode") ||
+        searchParams.has("s25") ||
+        searchParams.has("view") ||
+        searchParams.has("role") ||
+        searchParams.has("ref") ||
+        searchParams.has("referral") ||
+        searchParams.has("code") ||
+        searchParams.has("promotoraId");
       if (!window.location.hash && window.location.pathname === "/" && !hasAccessParams) {
          if (view !== "landing" && !currentUser) {
            setView("landing");
@@ -434,10 +475,6 @@ export default function Home() {
 
   return (
     <div className="min-h-screen bg-slate-50 dark:bg-slate-950 transition-colors duration-300" suppressHydrationWarning>
-      <Toast toast={toast} />
-      <CommandPalette />
-      <DemoSwitcherBar />
-
       {ghostTrapLocked && (
         <div className="fixed inset-0 bg-[#0B0104]/95 backdrop-blur-xl z-[99999] flex items-center justify-center p-4 animate-fade-in">
           <div className="bg-[#1A050A] border-2 border-red-500/30 rounded-[2.5rem] w-full max-w-lg p-10 shadow-[0_0_50px_rgba(239,68,68,0.25)] text-center relative overflow-hidden">
@@ -494,7 +531,7 @@ export default function Home() {
 
               <div className="grid grid-cols-2 gap-3">
                 <a
-                  href={`https://wa.me/584141234567?text=ALERTA%20DE%20SEGURIDAD%20KFS%20OS:%20Se%20ha%20detonado%20el%20Protocolo%20Ghost%20Trap%20en%20el%20terminal%20de%20ventas.%20Operador:%20${currentUser?.name || "Vendedor"}.%20Acción:%20Rechazo%20de%20Orden.%20Favor%20auditar.`}
+                  href={getOfficialWhatsAppUrl(`ALERTA DE SEGURIDAD KFS OS: Se ha detonado el Protocolo Ghost Trap en el terminal de ventas. Operador: ${currentUser?.name || "Vendedor"}. Acción: Rechazo de Orden. Favor auditar.`)}
                   target="_blank"
                   rel="noreferrer"
                   className="py-4 rounded-xl font-black text-xs text-green-400 bg-green-950/20 border border-green-500/20 hover:bg-green-950/40 transition-all flex items-center justify-center gap-1.5 cursor-pointer shadow-md"

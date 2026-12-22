@@ -25,6 +25,7 @@ export const ExpressMerchantOnboardingModal: React.FC<ExpressMerchantOnboardingM
   const [ownerName, setOwnerName] = useState("");
   const [phone, setPhone] = useState("");
   const [category, setCategory] = useState("Comida & Restaurantes");
+  const [planType, setPlanType] = useState<"full" | "digital">("full");
   const [password, setPassword] = useState("123456");
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [createdStoreData, setCreatedStoreData] = useState<any | null>(null);
@@ -40,6 +41,8 @@ export const ExpressMerchantOnboardingModal: React.FC<ExpressMerchantOnboardingM
     setIsSubmitting(true);
     const slug = createTenantSlug(companyName);
 
+    const isDigital = planType === "digital";
+    const monthlyFeeUSD = isDigital ? 20 : 30;
     const clientFormData = {
       name: ownerName.trim() || companyName.trim(),
       company: companyName.trim(),
@@ -52,13 +55,16 @@ export const ExpressMerchantOnboardingModal: React.FC<ExpressMerchantOnboardingM
       promotoraId: promotoraId,
       isArchitectStore: true,
       created_by: "promotora",
-      plan: "pionero",
-      kfsFeePercentage: 0.02
+      business_preset: isDigital ? "AXIS-ONLY" : "RETAIL-QUICK",
+      plan: isDigital ? "exclusive_digital_20" : "exclusive_full_30",
+      subscriptionPlan: isDigital ? "exclusive_digital_20" : "exclusive_full_30",
+      subscriptionCost: monthlyFeeUSD,
+      kfsFeePercentage: 0.05
     };
 
     try {
       if (registerClient) {
-        await registerClient(clientFormData, promotoraId, 0.02);
+        await registerClient(clientFormData, promotoraId, 0.05);
       }
       setCreatedStoreData(clientFormData);
       setStep(3); // Paso final de confirmación
@@ -182,6 +188,40 @@ export const ExpressMerchantOnboardingModal: React.FC<ExpressMerchantOnboardingM
                 <option value="Ropa & Calzado">👕 Ropa, Calzado y Boutique</option>
                 <option value="Servicios & Varios">⚡ Servicios y Otros</option>
               </select>
+            </div>
+
+            <div>
+              <label className="text-[10px] font-black uppercase text-slate-300 block mb-1">
+                Oferta Exclusiva Mensual
+              </label>
+              <div className="grid grid-cols-2 gap-2">
+                <button
+                  type="button"
+                  onClick={() => setPlanType("full")}
+                  className={`p-3 rounded-xl border text-left transition-all cursor-pointer ${
+                    planType === "full"
+                      ? "bg-amber-500/20 border-amber-400 text-white"
+                      : "bg-slate-800 border-slate-700 text-slate-300"
+                  }`}
+                >
+                  <span className="text-[10px] font-black uppercase text-amber-400 block">🔥 Todo Incluido</span>
+                  <span className="text-sm font-black block mt-0.5">$30 USD / mes</span>
+                  <span className="text-[10px] text-slate-400 block">POS Físico + Tienda Web</span>
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setPlanType("digital")}
+                  className={`p-3 rounded-xl border text-left transition-all cursor-pointer ${
+                    planType === "digital"
+                      ? "bg-violet-500/20 border-violet-400 text-white"
+                      : "bg-slate-800 border-slate-700 text-slate-300"
+                  }`}
+                >
+                  <span className="text-[10px] font-black uppercase text-violet-300 block">🌐 Solo Digital</span>
+                  <span className="text-sm font-black block mt-0.5">$20 USD / mes</span>
+                  <span className="text-[10px] text-slate-400 block">Vitrina & Axis Points</span>
+                </button>
+              </div>
             </div>
 
             <button

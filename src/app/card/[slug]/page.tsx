@@ -9,6 +9,7 @@ import {
 import { QRCodeSVG } from "qrcode.react";
 import { useKFS } from "../../../context/KFSContext";
 import { initialDB } from "../../../config/initialDB";
+import { DEMO_COMMERCE_CLIENT } from "../../../config/demoCommerceDB";
 
 export default function DigitalBusinessCardPage() {
   const params = useParams();
@@ -18,21 +19,39 @@ export default function DigitalBusinessCardPage() {
   const [copiedField, setCopiedField] = useState<string | null>(null);
   const [showQrModal, setShowQrModal] = useState(false);
 
-  // Resolver comercio
-  const client = (db?.clients || initialDB.clients || []).find((c: any) => {
-    const s = c.slug || (c.id === "kfs-express" ? "kfs-express" : (c.company || c.name || c.id).toLowerCase().replace(/[^a-z0-9]+/g, "-"));
-    return s === slug || c.id === slug;
-  }) || initialDB.clients[0];
+  // Resolver comercio (incluyendo Demo Oficial Bodegón Gourmet Caracas sin requerir sesión previa)
+  const isDemoCard =
+    slug === "bodegon-market-caracas" ||
+    slug === "bodegon-gourmet-caracas" ||
+    slug === "demo-comercio-kfs" ||
+    slug === "demo";
+
+  const client = isDemoCard
+    ? DEMO_COMMERCE_CLIENT
+    : ((db?.clients || initialDB.clients || []).find((c: any) => {
+        const s = c.slug || (c.id === "kfs-express" ? "kfs-express" : (c.company || c.name || c.id).toLowerCase().replace(/[^a-z0-9]+/g, "-"));
+        return s === slug || c.id === slug;
+      }) || initialDB.clients[0]);
 
   const storeSettings = client.storeSettings || {};
-  const themeColor = storeSettings.themeColor || "#C5A184";
+  const themeColor = storeSettings.themeColor || "#7C3AED";
   const companyName = client.company || client.name || "Axis Nitro Store";
   const ownerName = client.name || companyName;
-  const phone = client.phone || "+58 412 0000000";
+  const phone = client.phone || client.paymentMethods?.pagoMovilPhone || "+58 412 0000000";
+  const rifOrId =
+    client.rif ||
+    client.idCard ||
+    client.paymentMethods?.pagoMovilId ||
+    client.paymentMethods?.pagoMovil?.idCard ||
+    "J-40819284-1";
+  const bankName =
+    client.paymentMethods?.pagoMovilBank ||
+    client.paymentMethods?.pagoMovil?.bank ||
+    "Banesco (0134)";
   const bio = storeSettings.bioText || "Negocio verificado en la red comercial Axis Nitro & KFS OS.";
   const logoUrl = storeSettings.profilePicUrl || client.avatar || "https://cdn-icons-png.flaticon.com/512/3063/3063822.png";
   const coverUrl = storeSettings.coverPhotoUrl || "https://images.unsplash.com/photo-1556742049-0a67e55722c0?w=1200&auto=format&fit=crop&q=60";
-  const storeUrl = `https://axisnitro.store/nitro/${slug}`;
+  const storeUrl = typeof window !== "undefined" ? `${window.location.origin}/nitro/${slug}` : `https://axisnitro.store/nitro/${slug}`;
   const cardUrl = typeof window !== "undefined" ? window.location.href : `https://axisnitro.store/card/${slug}`;
 
   const cleanPhone = phone.replace(/[^0-9+]/g, "");
@@ -156,7 +175,7 @@ END:VCARD`;
                 <CreditCard size={14} className="text-violet-400" /> Datos de Pago Móvil
               </span>
               <button
-                onClick={() => handleCopy(`${client.company || client.name}\nBanco: Banesco (0134)\nTel: ${phone}\nCI/RIF: ${client.idCard || "V-00000000"}`, "all_pm", "Datos copiados para pagar")}
+                onClick={() => handleCopy(`${client.company || client.name}\nBanco: ${bankName}\nTel: ${phone}\nCI/RIF: ${rifOrId}`, "all_pm", "Datos copiados para pagar")}
                 className="text-[10px] text-violet-400 hover:text-violet-300 font-bold border-none bg-transparent cursor-pointer flex items-center gap-1"
               >
                 {copiedField === "all_pm" ? <Check size={12} className="text-emerald-400" /> : <Copy size={12} />}
@@ -164,14 +183,18 @@ END:VCARD`;
               </button>
             </div>
 
-            <div className="grid grid-cols-2 gap-2 text-xs font-mono">
+            <div className="grid grid-cols-3 gap-2 text-xs font-mono">
               <div className="bg-slate-900 p-2 rounded-xl border border-white/5">
-                <span className="text-[9px] text-slate-500 uppercase block font-sans">Teléfono</span>
-                <span className="font-bold text-white text-[11px]">{phone}</span>
+                <span className="text-[9px] text-slate-400 uppercase block font-sans">Banco</span>
+                <span className="font-bold text-white text-[11px] truncate block">{bankName}</span>
               </div>
               <div className="bg-slate-900 p-2 rounded-xl border border-white/5">
-                <span className="text-[9px] text-slate-500 uppercase block font-sans">C.I. / RIF</span>
-                <span className="font-bold text-white text-[11px]">{client.idCard || "V-00000000"}</span>
+                <span className="text-[9px] text-slate-400 uppercase block font-sans">Teléfono</span>
+                <span className="font-bold text-white text-[11px] truncate block">{phone}</span>
+              </div>
+              <div className="bg-slate-900 p-2 rounded-xl border border-white/5">
+                <span className="text-[9px] text-slate-400 uppercase block font-sans">C.I. / RIF</span>
+                <span className="font-bold text-white text-[11px] truncate block">{rifOrId}</span>
               </div>
             </div>
           </div>

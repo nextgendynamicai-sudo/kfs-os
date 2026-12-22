@@ -11,8 +11,8 @@ export const KPointsIssuerWidget = ({ db, transferKFSPoints }: any) => {
   const collections = [
     { id: "customers", icon: Users, label: "Clientes Finales" },
     { id: "clients", icon: Store, label: "Comercios" },
-    { id: "riders", icon: Car, label: "Deliveries" },
-    { id: "promotoras", icon: Shield, label: "Gobernadoras" }
+    { id: "riders", icon: Car, label: "Riders / Delivery" },
+    { id: "promotoras", icon: Shield, label: "Promotoras" }
   ];
 
   const getCollectionData = () => {

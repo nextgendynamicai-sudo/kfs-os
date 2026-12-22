@@ -45,9 +45,9 @@ export const LiveDemoPitchManager: React.FC<LiveDemoPitchManagerProps> = ({ onCl
   // Step 2: Commercial Activation Modal State (When client says YES)
   const [showActivationModal, setShowActivationModal] = useState(false);
   const [commercialModel, setCommercialModel] = useState<"monthly_fixed" | "percentage_revenue" | "hybrid" | "free_promo">("monthly_fixed");
-  const [monthlyFeeUSD, setMonthlyFeeUSD] = useState("100");
-  const [revenueSharePercent, setRevenueSharePercent] = useState("2.0");
-  const [hybridMonthlyUSD, setHybridMonthlyUSD] = useState("50");
+  const [monthlyFeeUSD, setMonthlyFeeUSD] = useState("30");
+  const [revenueSharePercent, setRevenueSharePercent] = useState("3.0");
+  const [hybridMonthlyUSD, setHybridMonthlyUSD] = useState("20");
   const [hybridPercent, setHybridPercent] = useState("1.0");
   const [assignedPromotoraId, setAssignedPromotoraId] = useState("");
   const [tempPassword, setTempPassword] = useState(`KFS-${Math.floor(1000 + Math.random() * 9000)}`);
@@ -221,6 +221,8 @@ export const LiveDemoPitchManager: React.FC<LiveDemoPitchManagerProps> = ({ onCl
     }
   };
 
+  const [showDiscardConfirm, setShowDiscardConfirm] = useState(false);
+
   // 2. DISCARD / DELETE DEMO (When sale did not happen)
   const handleDiscardDemo = () => {
     if (!activeDemoClientId) {
@@ -233,21 +235,26 @@ export const LiveDemoPitchManager: React.FC<LiveDemoPitchManagerProps> = ({ onCl
       return;
     }
 
-    if (confirm(`¿Descartar y eliminar toda la configuración de demo para "${businessName}"? Esto no afectará a ningún comercio real.`)) {
+    setShowDiscardConfirm(true);
+  };
+
+  const confirmDiscardDemo = () => {
+    if (activeDemoClientId) {
       setDb((prev: any) => ({
         ...prev,
         clients: (prev.clients || []).filter((c: any) => c.id !== activeDemoClientId),
         products: (prev.products || []).filter((p: any) => p.clientId !== activeDemoClientId && p.tenantId !== activeDemoClientId)
       }));
-
-      setActiveDemoClientId(null);
-      setActiveDemoSlug(null);
-      setBusinessName("");
-      setOwnerName("");
-      setOwnerPhone("");
-      setDemoProducts([]);
-      showToast("🗑️ Demostración eliminada y limpiada del sistema con total seguridad.", "success");
     }
+
+    setShowDiscardConfirm(false);
+    setActiveDemoClientId(null);
+    setActiveDemoSlug(null);
+    setBusinessName("");
+    setOwnerName("");
+    setOwnerPhone("");
+    setDemoProducts([]);
+    showToast("🗑️ Demostración eliminada y limpiada del sistema con total seguridad.", "success");
   };
 
   // 3. ACTIVATE REAL BUSINESS (When client says YES)
@@ -273,18 +280,18 @@ export const LiveDemoPitchManager: React.FC<LiveDemoPitchManagerProps> = ({ onCl
     let feePercentage = 0;
 
     if (commercialModel === "monthly_fixed") {
-      subscriptionData.monthly_fee_usd = parseFloat(monthlyFeeUSD) || 100;
+      subscriptionData.monthly_fee_usd = parseFloat(monthlyFeeUSD) || 30;
       subscriptionData.billing_cycle = "monthly_1_to_5";
       subscriptionData.fee_model = "FIXED_MONTHLY";
       feePercentage = 0;
     } else if (commercialModel === "percentage_revenue") {
-      const pct = (parseFloat(revenueSharePercent) || 2.0) / 100;
+      const pct = (parseFloat(revenueSharePercent) || 3.0) / 100;
       subscriptionData.revenue_share_percentage = pct;
       subscriptionData.fee_model = "REVENUE_SHARE";
       feePercentage = pct;
     } else if (commercialModel === "hybrid") {
       const pct = (parseFloat(hybridPercent) || 1.0) / 100;
-      subscriptionData.monthly_fee_usd = parseFloat(hybridMonthlyUSD) || 50;
+      subscriptionData.monthly_fee_usd = parseFloat(hybridMonthlyUSD) || 20;
       subscriptionData.revenue_share_percentage = pct;
       subscriptionData.fee_model = "HYBRID";
       feePercentage = pct;
@@ -948,6 +955,34 @@ export const LiveDemoPitchManager: React.FC<LiveDemoPitchManagerProps> = ({ onCl
           onClose={() => setShowFlyerModal(false)}
           showToast={showToast}
         />
+      )}
+
+      {/* Modal Confirmación Descartar Demo */}
+      {showDiscardConfirm && (
+        <div className="fixed inset-0 bg-slate-950/85 backdrop-blur-md z-[100001] flex items-center justify-center p-4 animate-fade-in">
+          <div className="bg-slate-900 border border-red-500/40 rounded-3xl w-full max-w-md p-6 text-white shadow-2xl space-y-4">
+            <h3 className="text-base font-black text-white">¿Descartar demostración de &ldquo;{businessName}&rdquo;?</h3>
+            <p className="text-xs text-slate-300 leading-relaxed">
+              Se eliminará únicamente esta configuración temporal de prueba. Ningún comercio real se verá afectado.
+            </p>
+            <div className="flex gap-3">
+              <button
+                type="button"
+                onClick={() => setShowDiscardConfirm(false)}
+                className="flex-1 py-2.5 rounded-xl bg-slate-800 hover:bg-slate-700 text-slate-200 font-bold text-xs border border-white/10 cursor-pointer"
+              >
+                Cancelar
+              </button>
+              <button
+                type="button"
+                onClick={confirmDiscardDemo}
+                className="flex-1 py-2.5 rounded-xl bg-red-600 hover:bg-red-500 text-white font-black text-xs border-none cursor-pointer"
+              >
+                Descartar Demo
+              </button>
+            </div>
+          </div>
+        </div>
       )}
     </div>
   );

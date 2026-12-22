@@ -182,7 +182,7 @@
   }
 }
 
-/* Fix Browser Autofill & Input Contrast */
+/* Fix Browser Autofill & Input Contrast (Light & Dark Mode aware) */
 input:-webkit-autofill,
 input:-webkit-autofill:hover, 
 input:-webkit-autofill:focus, 
@@ -195,6 +195,21 @@ select:-webkit-autofill {
   transition: background-color 5000s ease-in-out 0s;
 }
 
+.dark input:-webkit-autofill,
+.dark input:-webkit-autofill:hover,
+.dark input:-webkit-autofill:focus,
+.dark input:-webkit-autofill:active,
+.dark textarea:-webkit-autofill,
+.dark select:-webkit-autofill,
+.bg-slate-950 input:-webkit-autofill,
+.bg-slate-900 input:-webkit-autofill,
+.bg-neutral-950 input:-webkit-autofill,
+.bg-neutral-900 input:-webkit-autofill {
+  -webkit-text-fill-color: #f8fafc !important;
+  -webkit-box-shadow: 0 0 0px 1000px #0f172a inset !important;
+  box-shadow: 0 0 0px 1000px #0f172a inset !important;
+}
+
 /* Mobile iOS Safari Input Zoom Fix */
 @media screen and (max-width: 768px) {
   input, select, textarea {
@@ -202,12 +217,44 @@ select:-webkit-autofill {
   }
 }
 
-/* Better touch targets for mobile */
+/* Opt-in ergonomic touch targets without distorting compact pills or inline links */
 @media (pointer: coarse) {
-  button, a {
+  .touch-target {
     min-height: 44px;
     min-width: 44px;
   }
 }
+
+/* Unified Dark Mode Adaptation for Legacy Merchant Panels & Forms */
+.dark .kfs-adaptive-surface .bg-white:not(.kfs-keep-light) {
+  background-color: #0f172a;
+  border-color: rgba(255, 255, 255, 0.1);
+}
+
+.dark .kfs-adaptive-surface .bg-slate-50:not(.kfs-keep-light),
+.dark .kfs-adaptive-surface .bg-slate-50\/50:not(.kfs-keep-light),
+.dark .kfs-adaptive-surface .bg-violet-50:not(.kfs-keep-light),
+.dark .kfs-adaptive-surface .bg-violet-50\/50:not(.kfs-keep-light) {
+  background-color: rgba(30, 41, 59, 0.75);
+  border-color: rgba(255, 255, 255, 0.1);
+}
+
+.dark .kfs-adaptive-surface .text-violet-950:not(.bg-amber-500):not(.kfs-keep-light),
+.dark .kfs-adaptive-surface .text-violet-900:not(.kfs-keep-light),
+.dark .kfs-adaptive-surface .text-slate-900:not(.kfs-keep-light) {
+  color: #f8fafc;
+}
+
+.dark .kfs-adaptive-surface .text-slate-600:not(.kfs-keep-light),
+.dark .kfs-adaptive-surface .text-slate-700:not(.kfs-keep-light) {
+  color: #cbd5e1;
+}
+
+.dark .kfs-adaptive-surface .border-violet-100:not(.kfs-keep-light),
+.dark .kfs-adaptive-surface .border-violet-200:not(.kfs-keep-light),
+.dark .kfs-adaptive-surface .border-slate-200:not(.kfs-keep-light) {
+  border-color: rgba(255, 255, 255, 0.1);
+}
+
 
 

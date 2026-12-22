@@ -15,21 +15,23 @@ export function ImageUploadWidget({ label = "Subir Imagen", onImageSelected, cur
   const [preview, setPreview] = useState<string | null>(currentImage || null);
   const [isLoading, setIsLoading] = useState(false);
   const [isZoomed, setIsZoomed] = useState(false);
+  const [uploadError, setUploadError] = useState<string | null>(null);
 
   const handleFileChange = async (e: React.ChangeEvent<HTMLInputElement>) => {
     const file = e.target.files?.[0];
     if (!file) return;
+    setUploadError(null);
 
     // Validar tipo de archivo
     if (!file.type.startsWith("image/")) {
-      alert("Por favor selecciona un archivo de imagen válido (PNG, JPG, SVG, etc.).");
+      setUploadError("Por favor selecciona un archivo de imagen válido (PNG, JPG, SVG, WebP).");
       return;
     }
 
     // Validar tamaño de archivo (Max 5MB)
     const MAX_SIZE = 5 * 1024 * 1024;
     if (file.size > MAX_SIZE) {
-      alert("La imagen excede el límite de tamaño de 5MB.");
+      setUploadError("La imagen excede el límite de tamaño de 5MB.");
       return;
     }
 
@@ -55,6 +57,18 @@ export function ImageUploadWidget({ label = "Subir Imagen", onImageSelected, cur
         onChange={handleFileChange}
         className="hidden"
       />
+      {uploadError && (
+        <div className="mb-2 px-3 py-2 rounded-xl bg-red-500/10 border border-red-500/30 text-red-600 dark:text-red-300 text-xs font-bold flex items-center justify-between gap-2">
+          <span>{uploadError}</span>
+          <button
+            type="button"
+            onClick={() => setUploadError(null)}
+            className="p-0.5 text-red-500 hover:text-red-700 bg-transparent border-none cursor-pointer"
+          >
+            <X size={14} />
+          </button>
+        </div>
+      )}
       
       <div 
         onClick={() => fileInputRef.current?.click()}

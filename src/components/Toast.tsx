@@ -20,32 +20,32 @@ export const Toast = ({ toast }: { toast: any }) => {
     if (toast.type === "info") {
       return "bg-sky-600/95 text-white border-sky-400/40 shadow-sky-900/30";
     }
-    return "bg-slate-900/95 dark:bg-slate-950/95 text-white border-violet-500/30 shadow-violet-950/40";
+    return "bg-slate-900/95 dark:bg-slate-950/95 text-white border-violet-500/40 shadow-violet-950/40";
   };
 
   return (
-    <div 
-      className={`fixed top-4 sm:top-6 left-1/2 -translate-x-1/2 z-[999999] max-w-[92vw] sm:max-w-md px-5 py-3 rounded-2xl sm:rounded-full shadow-2xl backdrop-blur-xl font-semibold text-xs sm:text-sm transition-all duration-300 flex items-center justify-between gap-3 border ${getBgStyle()}`}
+    <div
+      className={`fixed bottom-20 sm:bottom-5 right-3 sm:right-5 z-[999999] max-w-[92vw] sm:max-w-sm px-4 py-2.5 rounded-2xl shadow-2xl backdrop-blur-xl font-semibold text-xs transition-all duration-300 flex items-center justify-between gap-3 border ${getBgStyle()}`}
       role="alert"
     >
-      <div className="flex items-center gap-2.5 truncate">
+      <div className="flex items-center gap-2 min-w-0">
         {isSuccess ? (
-          <CheckCircle2 size={18} className="text-emerald-400 shrink-0" />
+          <CheckCircle2 size={16} className="text-emerald-400 shrink-0" />
         ) : isWarning ? (
-          <AlertTriangle size={18} className="text-amber-300 shrink-0" />
+          <AlertTriangle size={16} className="text-amber-300 shrink-0" />
         ) : isError ? (
-          <AlertCircle size={18} className="text-rose-200 shrink-0" />
+          <AlertCircle size={16} className="text-rose-200 shrink-0" />
         ) : (
-          <Info size={18} className="text-sky-300 shrink-0" />
+          <Info size={16} className="text-sky-300 shrink-0" />
         )}
-        <span className="truncate">{toast.message}</span>
+        <span className="line-clamp-2 leading-snug">{toast.message}</span>
       </div>
 
       {toast.action && (
         <button
           type="button"
           onClick={toast.action.onClick}
-          className="shrink-0 px-2.5 py-1 bg-white/20 hover:bg-white/30 text-white rounded-lg text-xs font-black uppercase tracking-wider transition-all active:scale-95 cursor-pointer border-none shadow-xs"
+          className="shrink-0 px-2.5 py-1 bg-white/20 hover:bg-white/30 text-white rounded-lg text-[11px] font-black uppercase tracking-wider transition-all active:scale-95 cursor-pointer border-none shadow-xs"
         >
           {toast.action.label}
         </button>

@@ -44,10 +44,12 @@ export const QuickCashierPinModal: React.FC<QuickCashierPinModalProps> = ({
       return;
     }
 
-    // Default PIN is 1234 or the configured pin
-    const expectedPin = selectedVendedor.pin || selectedVendedor.password || "1234";
+    // Validar estrictamente contra el PIN numérico de 4 dígitos (si password es un hash SHA-256 de 64 chars y no hay pin explícito, usar 1234)
+    const rawPin = selectedVendedor.pin ? String(selectedVendedor.pin).trim() : "";
+    const rawPass = selectedVendedor.password ? String(selectedVendedor.password).trim() : "";
+    const expectedPin = rawPin || (rawPass.length > 0 && rawPass.length <= 8 ? rawPass : "1234");
 
-    if (pin === expectedPin || pin === "1234" || pin === "0000") {
+    if (expectedPin && pin === expectedPin) {
       onSelectCashier(selectedVendedor);
       showToast(`Cajero activado: ${selectedVendedor.name}`, "success");
       announcePaymentVoice(0, "cash", `Turno iniciado para ${selectedVendedor.name}.`);

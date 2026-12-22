@@ -130,6 +130,29 @@ export const VendedorDashboard = ({ db, setDb, currentUser, addProduct, processP
           showToast(`Producto escaneado vía Hardware: ${product.name}`, "success");
         } else if (product && product.stock <= 0) {
           showToast(`Producto sin stock: ${product.name}`, "error");
+        } else if (typeof queryGlobalBarcode === "function") {
+          queryGlobalBarcode(scannedCode).then((globalProd: any) => {
+            if (globalProd) {
+              const newProd = {
+                id: `prod_${scannedCode}_${Date.now()}`,
+                clientId: currentUser.clientId,
+                name: globalProd.name,
+                priceUSD: globalProd.priceUSD || 1.99,
+                costUSD: globalProd.costUSD || 1.45,
+                stock: 50,
+                category: globalProd.category || "Alimentos",
+                barcode: scannedCode,
+                image: globalProd.imgUrl,
+                status: "active"
+              };
+              if (addProduct) addProduct(newProd);
+              playPremiumChime();
+              setCheckoutProduct(newProd);
+              showToast(`¡Detectado en Catálogo Venezolano! ${globalProd.name}`, "success");
+            } else {
+              showToast(`Código de barras no encontrado: ${scannedCode}`, "error");
+            }
+          });
         } else {
           showToast(`Código de barras no encontrado: ${scannedCode}`, "error");
         }
@@ -321,7 +344,7 @@ export const VendedorDashboard = ({ db, setDb, currentUser, addProduct, processP
   };
 
   return (
-    <div className="min-h-screen bg-slate-50 pb-20 font-sans relative">
+    <div className="kfs-adaptive-surface min-h-screen bg-slate-50 dark:bg-slate-950 pb-20 font-sans relative transition-colors overflow-x-clip">
       {clientInfo?.subscription?.status === 'past_due' && (
         <div className="fixed inset-0 bg-red-900/95 backdrop-blur-xl z-[99999] flex flex-col items-center justify-center p-6 animate-fade-in text-center">
           <div className="w-24 h-24 bg-red-500/20 rounded-full flex items-center justify-center mb-6 animate-pulse">
@@ -329,7 +352,7 @@ export const VendedorDashboard = ({ db, setDb, currentUser, addProduct, processP
           </div>
           <h1 className="text-3xl font-black text-white mb-2">SISTEMA BLOQUEADO</h1>
           <p className="text-red-200 text-sm max-w-md mb-8">
-            Tu suscripción {KFS_BRAND.productAcronym}-OS se encuentra vencida. Por políticas de seguridad comercial, tu acceso operativo ha sido suspendido. Paga tu saldo pendiente de <strong className="text-white">${clientInfo.subscription.costUSD || 6} USD</strong> usando tu Reserva Central para reactivar tu negocio inmediatamente.
+            Tu suscripción {KFS_BRAND.productAcronym}-OS se encuentra vencida. Por políticas de seguridad comercial, tu acceso operativo ha sido suspendido. Paga tu saldo pendiente de <strong className="text-white">${clientInfo.subscription?.plan_type === "exclusive_digital_20" ? 20 : (clientInfo.subscription?.costUSD && clientInfo.subscription.costUSD >= 20 ? clientInfo.subscription.costUSD : 30)} USD</strong> usando tu Reserva Central para reactivar tu negocio inmediatamente.
           </p>
           <div className="flex gap-4">
             <button
@@ -349,13 +372,13 @@ export const VendedorDashboard = ({ db, setDb, currentUser, addProduct, processP
       )}
 
       <nav className="flex flex-col sm:flex-row justify-between items-center p-4 border-b border-violet-800 bg-violet-900 sticky top-0 z-40 backdrop-blur-md gap-3 w-full shadow-lg shadow-violet-900/20">
-        <div className="flex items-center gap-3 justify-between w-full sm:w-auto">
-          <KreatekLogo className="h-8 w-auto text-white" />
-          <div className="flex items-center gap-2">
-            <span className="font-bold text-sm tracking-widest uppercase text-violet-300 sm:text-lg">
+        <div className="flex items-center gap-3 justify-between w-full sm:w-auto min-w-0">
+          <KreatekLogo className="h-8 w-auto text-white shrink-0" />
+          <div className="flex items-center gap-2 min-w-0 flex-1">
+            <span className="font-bold text-xs sm:text-lg tracking-wider uppercase text-violet-300 truncate">
               Terminal: {currentUser.company}
             </span>
-            <div className="w-10 h-10 ml-2 rounded-full border-2 border-violet-400 relative z-20">
+            <div className="w-10 h-10 shrink-0 rounded-full border-2 border-violet-400 relative z-20 overflow-hidden">
               <ProfileAvatarEditor currentUser={currentUser} />
             </div>
           </div>
@@ -364,6 +387,25 @@ export const VendedorDashboard = ({ db, setDb, currentUser, addProduct, processP
           <div className="flex items-center gap-2">
             <button onClick={requestNotificationPermission} className="flex items-center gap-1.5 bg-violet-500/10 text-violet-400 hover:bg-violet-500/20 px-3 py-1.5 rounded-xl transition-colors text-xs font-bold" title="Activar Alertas Nativas">
               <Bell size={14} />
+            </button>
+            <button
+              onClick={() => {
+                const lastTx = (db.transactions || []).find(
+                  (t: any) =>
+                    t.vendedorId === currentUser.id ||
+                    t.clientId === (currentUser.clientId || currentUser.merchantId)
+                );
+                if (lastTx) {
+                  setReceiptTx(lastTx);
+                } else {
+                  showToast("Aún no hay recibos emitidos en este turno.");
+                }
+              }}
+              className="flex items-center gap-1.5 bg-emerald-500/15 text-emerald-300 hover:bg-emerald-500/25 px-3 py-1.5 rounded-xl transition-colors text-xs font-bold cursor-pointer"
+              title="Ver o reenviar por WhatsApp el último recibo emitido"
+            >
+              <FileText size={14} />
+              <span>Último Recibo</span>
             </button>
             <button onClick={() => showToast("Comando TFHKA Reporte X enviado...", "success")} className="flex items-center gap-1.5 bg-amber-500/10 text-amber-400 hover:bg-amber-500/20 px-3 py-1.5 rounded-xl transition-colors text-xs font-bold">
               Reporte X
@@ -393,7 +435,7 @@ export const VendedorDashboard = ({ db, setDb, currentUser, addProduct, processP
         </div>
       </nav>
       <div className="p-4 md:p-8 max-w-4xl mx-auto space-y-6 animate-fade-in">
-        <OracleInsightCard role="cashier" data={{ streak: 5, bonusEarned: currentUser.accumulated_bonus || '0.00' }} />
+        <OracleInsightCard role="cashier" clientId={currentUser.clientId} />
 
         {networkState === "offline" && (
           <div className="bg-red-500/20 border border-red-500/50 rounded-2xl p-4 flex items-center justify-between animate-pulse">
@@ -573,9 +615,9 @@ export const VendedorDashboard = ({ db, setDb, currentUser, addProduct, processP
                   <div className="flex justify-between items-center mt-1">
                     <div>
                       <p className="text-xs font-black text-violet-600">{formatUSD(p.priceUSD)}</p>
-                      <p className="text-[10px] font-bold text-slate-500">Bs. {(p.priceUSD * (rates?.USD || 36.45)).toFixed(2)}</p>
+                      <p className="text-[11px] font-mono font-bold text-slate-500">Bs. {((p.priceUSD || 0) * (rates?.USD || 745.64)).toFixed(2)}</p>
                     </div>
-                    <span className={`text-[9px] font-bold px-1.5 py-0.5 rounded-full ${p.stock && p.stock > 0 ? "bg-emerald-100 text-emerald-700" : "bg-rose-100 text-rose-700"}`}>
+                    <span className={`text-[10px] font-bold px-1.5 py-0.5 rounded-full ${p.stock && p.stock > 0 ? "bg-emerald-100 text-emerald-700" : "bg-rose-100 text-rose-700"}`}>
                       {p.stock && p.stock > 0 ? `${p.stock} u.` : "Agotado"}
                     </span>
                   </div>
@@ -835,7 +877,7 @@ export const VendedorDashboard = ({ db, setDb, currentUser, addProduct, processP
       <BlindCashCountModal
         isOpen={showBlindCountModal}
         onClose={() => setShowBlindCountModal(false)}
-        bcvRate={rates?.USD || 36.45}
+        bcvRate={rates?.USD || 745.64}
         cashierName={currentUser?.name || "Cajero"}
         terminalName={currentUser?.terminalName || "Caja Principal POS"}
         onConfirm={(auditData) => {

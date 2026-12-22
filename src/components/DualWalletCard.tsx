@@ -12,7 +12,7 @@ import { useKFS } from "../context/KFSContext";
 
 export function DualWalletCard({ currentUser, formatUSD, onRequestTopUp }: DualWalletCardProps) {
   const { rates } = (useKFS() || {}) as any;
-  const bcvUsd = rates?.USD || 36.45;
+  const bcvUsd = rates?.USD || 745.64;
   const [timeLeftStr, setTimeLeftStr] = useState<string>("");
   const [isExpired, setIsExpired] = useState<boolean>(false);
   const [selectedPromoter, setSelectedPromoter] = useState<string>("");

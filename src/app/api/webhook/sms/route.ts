@@ -1,16 +1,30 @@
+import crypto from 'crypto';
 import { NextResponse } from 'next/server';
-import { supabase, isSupabaseConfigured } from '@/context/supabase';
+import { createClient } from '@supabase/supabase-js';
+
+const cleanEnv = (val?: string) => (val ? val.replace(/[\uFEFF\u200B]/g, '').trim() : '');
+const supabaseUrl = cleanEnv(process.env.NEXT_PUBLIC_SUPABASE_URL);
+const supabaseKey = cleanEnv(process.env.SUPABASE_SERVICE_ROLE_KEY) || cleanEnv(process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY);
+const isSupabaseConfigured = Boolean(supabaseUrl && supabaseUrl.startsWith('http') && supabaseKey);
+const supabase = isSupabaseConfigured ? createClient(supabaseUrl, supabaseKey) : (null as any);
+
+function timingSafeMatch(a: string, b: string): boolean {
+  const bufA = Buffer.from(a);
+  const bufB = Buffer.from(b);
+  if (bufA.length !== bufB.length) return false;
+  return crypto.timingSafeEqual(bufA, bufB);
+}
 
 export async function POST(req: Request) {
   try {
     const body = await req.json();
     const { sms, secret } = body;
 
-    const webhookSecret = process.env.SMS_WEBHOOK_SECRET || 'kfs-admin-token';
-    if (secret !== webhookSecret) {
+    const webhookSecret = cleanEnv(process.env.SMS_WEBHOOK_SECRET);
+    if (!webhookSecret || webhookSecret.length === 0 || typeof secret !== 'string' || !timingSafeMatch(secret, webhookSecret)) {
       const ip = req.headers.get('x-forwarded-for') || req.headers.get('x-real-ip') || 'unknown';
-      console.warn(`[SMS Webhook Unauthorized] Suspicious access attempt from IP: ${ip} at ${new Date().toISOString()}`);
-      return NextResponse.json({ error: 'Unauthorized. Invalid token.' }, { status: 401 });
+      console.warn(`[SMS Webhook Unauthorized] Suspicious access attempt or unconfigured secret from IP: ${ip} at ${new Date().toISOString()}`);
+      return NextResponse.json({ error: 'Unauthorized. Invalid or unconfigured secret token.' }, { status: 401 });
     }
 
     if (!sms || typeof sms !== 'string') {
@@ -63,7 +77,7 @@ export async function POST(req: Request) {
         const state = dbData.db_state;
         let modified = false;
 
-        // 1. Process Subscription Renewals ($6)
+        // 1. Process Subscription Renewals ($30 Full / $20 Digital-Only)
         const clientToRenew = state.clients?.find((c: any) => 
           c.subscription?.status === 'pending_verification' && 
           c.subscription?.lastPaymentRef === reference
@@ -76,8 +90,9 @@ export async function POST(req: Request) {
           clientToRenew.subscription.status = 'active';
           clientToRenew.subscription.nextBillingDate = nextMonth.toISOString();
           
-          // Royalty to Promotora (50% of $6 = $3)
-          const costEUR = (6 * 1.0) / 1.08; // approx conversion
+          // Royalty to Promotora (50% of monthly plan: $15 on $30 Full, $10 on $20 Digital)
+          const planCostUSD = clientToRenew.subscription?.monthly_fee_usd || (clientToRenew.business_preset === 'AXIS-ONLY' ? 20 : 30);
+          const costEUR = (planCostUSD * 1.0) / 1.08;
           const promoCut = costEUR * 0.5;
           const promotora = state.promotoras?.find((p: any) => p.id === clientToRenew.promotoraId);
           if (promotora) {

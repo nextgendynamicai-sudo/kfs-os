@@ -8,7 +8,7 @@ import { playPremiumChime } from "../lib/utils";
 
 export const SMSConciliatorSimulator = () => {
   const { smsConciliator, showToast, db, rates } = useKFS() as any;
-  const bcvUsd = rates?.USD || 36.45;
+  const bcvUsd = rates?.USD || 745.64;
   const [isOpen, setIsOpen] = useState(false);
   const [bank, setBank] = useState("Mercantil");
   const [amount, setAmount] = useState("450,00");

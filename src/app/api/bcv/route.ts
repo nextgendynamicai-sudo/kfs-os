@@ -33,12 +33,8 @@ async function fetchFromDolarApi(): Promise<{ USD: number; EUR: number } | null>
 
 async function fetchFromBcvDirect(): Promise<{ USD: number; EUR: number } | null> {
   return new Promise((resolve) => {
-    const agent = new https.Agent({
-      rejectUnauthorized: false
-    });
-
-    https.get('https://www.bcv.org.ve/', {
-      agent,
+    const req = https.get('https://www.bcv.org.ve/', {
+      timeout: 5000,
       headers: {
         'User-Agent': 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120.0.0.0 Safari/537.36'
       }
@@ -63,7 +59,13 @@ async function fetchFromBcvDirect(): Promise<{ USD: number; EUR: number } | null
           resolve(null);
         }
       });
-    }).on('error', () => {
+    });
+
+    req.on('timeout', () => {
+      req.destroy();
+      resolve(null);
+    });
+    req.on('error', () => {
       resolve(null);
     });
   });

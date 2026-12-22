@@ -49,19 +49,19 @@ export const AxisNitroRewardsApp: React.FC = () => {
       if (!currentUser) return true;
       
       const roleUpper = (currentUser.role || "CUSTOMER").toUpperCase();
-      if (t.targetAudience === "CUSTOMERS" && (roleUpper.includes("CUST") || roleUpper.includes("CLIENTE"))) return true;
-      if (t.targetAudience === "RIDERS" && roleUpper.includes("RIDER")) return true;
-      if (t.targetAudience === "PROMOTORAS" && roleUpper.includes("PROMO")) return true;
-      if (t.targetAudience === "CLIENTS" && (roleUpper.includes("CLIENT") || roleUpper.includes("DUEÑO"))) return true;
+      if (t.targetAudience === "CUSTOMERS") return roleUpper.includes("CUST") || roleUpper.includes("CLIENTE");
+      if (t.targetAudience === "RIDERS") return roleUpper.includes("RIDER");
+      if (t.targetAudience === "PROMOTORAS") return roleUpper.includes("PROMO");
+      if (t.targetAudience === "CLIENTS") return roleUpper.includes("CLIENT") || roleUpper.includes("DUEÑO");
       
-      return true;
+      return false;
     });
   }, [db?.rewardTasks, currentUser]);
 
   // User's submissions
   const mySubmissions: RewardSubmission[] = useMemo(() => {
     const subs = db?.rewardSubmissions || [];
-    if (!currentUser) return subs;
+    if (!currentUser) return [];
 
     return subs.filter((s: RewardSubmission) => 
       s.userId === currentUser.id || 
@@ -234,9 +234,14 @@ export const AxisNitroRewardsApp: React.FC = () => {
 
             <div className="text-right">
               <div className="inline-flex items-center gap-1 px-3 py-1 rounded-xl bg-violet-500/20 border border-violet-500/40 text-violet-300 text-xs font-bold">
-                <Flame size={14} className="text-amber-400 fill-amber-400" /> Racha: 0 días
+                <Flame size={14} className="text-amber-400 fill-amber-400" /> Envíos: {mySubmissions.filter(s => s.status === "APPROVED").length}
               </div>
-              <p className="text-[11px] text-slate-400 mt-1 font-medium">Nivel: <span className="text-amber-400 font-bold">Axis Gold ⚡</span></p>
+              <p className="text-[11px] text-slate-400 mt-1 font-medium">
+                Nivel:{" "}
+                <span className="text-amber-400 font-bold">
+                  {userPoints >= 1000 ? "Axis Platinum 💎" : userPoints >= 250 ? "Axis Gold ⚡" : "Axis Starter ✨"}
+                </span>
+              </p>
             </div>
           </div>
 

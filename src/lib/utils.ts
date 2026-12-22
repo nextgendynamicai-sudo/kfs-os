@@ -215,30 +215,52 @@ export const speakText = (text: string) => {
   }
 };
 
-export const getStoreCoords = (clientId: string): { lat: number; lng: number } => {
-  let hash = 0;
-  const str = clientId || "default_store";
-  for (let i = 0; i < str.length; i++) {
-    hash = str.charCodeAt(i) + ((hash << 5) - hash);
+export const getStoreCoords = (clientOrId: any): { lat: number; lng: number } => {
+  // 1. Si es un objeto directo con coordenadas en storeSettings o raíz
+  if (clientOrId && typeof clientOrId === "object") {
+    const lat = clientOrId.storeSettings?.lat || clientOrId.lat;
+    const lng = clientOrId.storeSettings?.lng || clientOrId.lng;
+    if (typeof lat === "number" && typeof lng === "number" && !isNaN(lat) && !isNaN(lng)) {
+      return { lat, lng };
+    }
   }
-  // Lat: 10.4700 to 10.4900
-  // Lng: -66.9200 to -66.8600 (Caracas area)
-  const lat = 10.4700 + (Math.abs(hash % 1000) / 1000) * 0.0200;
-  const lng = -66.9200 + (Math.abs((hash >> 8) % 1000) / 1000) * 0.0600;
-  return { lat, lng };
+
+  // 2. Si es string id, buscar en estado local en navegador si está disponible
+  if (typeof clientOrId === "string" && typeof window !== "undefined") {
+    try {
+      const savedLocal = localStorage.getItem("kfs_os_db_prod");
+      if (savedLocal) {
+        const parsed = JSON.parse(savedLocal);
+        const client = (parsed.clients || []).find((c: any) => c.id === clientOrId);
+        if (client) {
+          const lat = client.storeSettings?.lat || client.lat;
+          const lng = client.storeSettings?.lng || client.lng;
+          if (typeof lat === "number" && typeof lng === "number") {
+            return { lat, lng };
+          }
+        }
+      }
+    } catch (_) {
+      // Continuar al valor oficial
+    }
+  }
+
+  // 3. Coordenada oficial fija del centro de operaciones comercial de Caracas (CERO hashes matemáticos)
+  return { lat: 10.4806, lng: -66.9036 };
 };
 
-export const getCustomerCoords = (phoneOrId: string): { lat: number; lng: number } => {
-  let hash = 0;
-  const str = phoneOrId || "default_customer";
-  for (let i = 0; i < str.length; i++) {
-    hash = str.charCodeAt(i) + ((hash << 5) - hash);
+export const getCustomerCoords = (customerOrPhone: any): { lat: number; lng: number } => {
+  // 1. Si es un objeto directo con coordenadas de despacho
+  if (customerOrPhone && typeof customerOrPhone === "object") {
+    const lat = customerOrPhone.shippingCoords?.lat || customerOrPhone.lat;
+    const lng = customerOrPhone.shippingCoords?.lng || customerOrPhone.lng;
+    if (typeof lat === "number" && typeof lng === "number" && !isNaN(lat) && !isNaN(lng)) {
+      return { lat, lng };
+    }
   }
-  // Lat: 10.4900 to 10.5100 (slightly North of stores)
-  // Lng: -66.9200 to -66.8600 (Caracas area)
-  const lat = 10.4900 + (Math.abs(hash % 1000) / 1000) * 0.0200;
-  const lng = -66.9200 + (Math.abs((hash >> 8) % 1000) / 1000) * 0.0600;
-  return { lat, lng };
+
+  // 2. Coordenada oficial de despacho metropolitano en Caracas (CERO hashes matemáticos)
+  return { lat: 10.4950, lng: -66.8850 };
 };
 
 export const resolveThemeColor = (color: string) => {
@@ -296,5 +318,43 @@ export const announcePaymentVoice = (amountUSD: number, paymentMethod: string = 
   }, 300);
 };
 
+/**
+ * Haversine Formula: Calcula la distancia exacta en kilómetros sobre el arco terrestre entre dos coordenadas GPS.
+ */
+export const calculateHaversineDistanceKm = (
+  coords1: { lat: number; lng: number },
+  coords2: { lat: number; lng: number }
+): number => {
+  if (!coords1 || !coords2 || typeof coords1.lat !== "number" || typeof coords2.lat !== "number") {
+    return 0;
+  }
+  const R = 6371; // Radio medio de la Tierra en kilómetros
+  const dLat = ((coords2.lat - coords1.lat) * Math.PI) / 180;
+  const dLon = ((coords2.lng - coords1.lng) * Math.PI) / 180;
+  const lat1 = (coords1.lat * Math.PI) / 180;
+  const lat2 = (coords2.lat * Math.PI) / 180;
 
+  const a =
+    Math.sin(dLat / 2) * Math.sin(dLat / 2) +
+    Math.sin(dLon / 2) * Math.sin(dLon / 2) * Math.cos(lat1) * Math.cos(lat2);
+  const c = 2 * Math.atan2(Math.sqrt(a), Math.sqrt(1 - a));
+  const distance = R * c;
+  return Number(distance.toFixed(2));
+};
+
+/**
+ * Motor Tarifario Nitro Riders:
+ * Tarifa base de $2.00 USD por los primeros 3 km + $0.50 USD por cada km adicional.
+ * Computado en centavos enteros para evitar errores de precisión de punto flotante.
+ */
+export const calculateDeliveryFeeUSD = (
+  storeCoords: { lat: number; lng: number },
+  customerCoords: { lat: number; lng: number }
+): number => {
+  const distKm = calculateHaversineDistanceKm(storeCoords, customerCoords);
+  const baseFeeCents = 200; // $2.00 USD
+  const extraKm = Math.max(0, distKm - 3);
+  const extraFeeCents = Math.round(extraKm * 50); // $0.50 por km adicional
+  return Number(((baseFeeCents + extraFeeCents) / 100).toFixed(2));
+};
 

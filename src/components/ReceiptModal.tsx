@@ -65,7 +65,7 @@ export const ReceiptModal = ({
     }, 250);
   };
 
-  const exchangeRate = tx.exchangeRateBCV || 893.22;
+  const exchangeRate = tx.exchangeRateBCV || 745.64;
   const totalUSD = tx.amountUSD || 0;
   const totalBs = (totalUSD * exchangeRate).toFixed(2);
   const clientName = tx.clientName || product?.clientName || currentUser?.company || "Bodegón & Market Gourmet Caracas";
@@ -219,7 +219,7 @@ export const ReceiptModal = ({
 
               {/* Identidad del Documento Fiscal o POS */}
               <div className="flex flex-col items-center gap-1 border-b border-dashed border-slate-300 pb-3">
-                <span className="text-[8px] font-black text-slate-500 uppercase tracking-widest">
+                <span className="text-[10px] font-black text-slate-600 uppercase tracking-widest">
                   {tx.isFiscal ? "FACTURA FISCAL" : "COMPROBANTE DE PAGO POS"}
                 </span>
 
@@ -245,7 +245,7 @@ export const ReceiptModal = ({
                     : (tx.receiptNumber || `POS-${Date.now().toString().slice(-6)}`)}
                 </span>
                 {tx.isFiscal && (
-                  <span className="text-[8px] font-mono text-slate-500">
+                  <span className="text-[10px] font-mono text-slate-500">
                     MÁQUINA FISCAL: Z1F-00129841
                   </span>
                 )}

@@ -1,30 +1,42 @@
-import React, { useState, useEffect } from 'react';
-import { supabase } from '../context/supabase'; // Ajuste a la ruta correcta del cliente de supabase en el proyecto
+import React, { useState, useEffect } from "react";
+import { supabase } from "../context/supabase";
+import { KFS_BRAND } from "../config/brandConfig";
 
 export const PioneerOfferBanner = () => {
-  const [remainingNodes, setRemainingNodes] = useState(100);
+  const [remainingNodes, setRemainingNodes] = useState(50);
 
   useEffect(() => {
     const fetchActiveNodes = async () => {
-      // Usamos kfs_clients o la tabla principal de comercios
-      const { count, error } = await supabase
-        .from('kfs_clients') 
-        .select('*', { count: 'exact', head: true })
-        .eq('status', 'active');
-      if (!error && typeof count === 'number') setRemainingNodes(100 - count);
+      try {
+        const { count, error } = await supabase
+          .from("kfs_clients")
+          .select("*", { count: "exact", head: true });
+        if (!error && typeof count === "number") {
+          setRemainingNodes(Math.max(5, 50 - count));
+        }
+      } catch (_) {}
     };
     fetchActiveNodes();
   }, []);
 
   return (
-    <div className="bg-gradient-to-b from-gray-900 to-black border border-yellow-600/50 rounded-2xl p-8 text-center shadow-2xl my-8">
-      <h2 className="text-3xl md:text-5xl font-bold text-yellow-500 mb-4 tracking-tighter">Oferta Pioneros Chacao</h2>
-      <p className="text-gray-300 text-lg mb-6 max-w-2xl mx-auto">
-        Gobernanza Total (Software POS, PWA, Marketing IA y Red de Clientes) por un Setup único de $30 USD y solo el 2% de tu facturación. Sin mensualidades.
+    <div className="bg-gradient-to-b from-slate-900 to-slate-950 border border-amber-500/50 rounded-3xl p-6 sm:p-8 text-center shadow-2xl my-8">
+      <span className="inline-block bg-amber-500/15 border border-amber-400/40 text-amber-300 text-[11px] font-black uppercase tracking-widest px-3.5 py-1 rounded-full mb-3">
+        🔥 Oferta Exclusiva de Lanzamiento ({KFS_BRAND.productAcronym} OS)
+      </span>
+      <h2 className="text-2xl sm:text-4xl md:text-5xl font-black text-amber-400 mb-3 tracking-tight">
+        ${KFS_BRAND.pricing.fullMonthlyUSD.toFixed(0)} USD/mes Todo Incluido · ${KFS_BRAND.pricing.digitalMonthlyUSD.toFixed(0)} USD/mes Solo Digital
+      </h2>
+      <p className="text-slate-300 text-sm sm:text-base mb-6 max-w-2xl mx-auto leading-relaxed">
+        Activa el ecosistema completo — POS Multimoneda BCV Offline, Tienda Web Nitro Market, Catálogo Venezolano (+900 productos), Delivery Directo y Fiscal SENIAT — por{" "}
+        <strong className="text-white">${KFS_BRAND.pricing.fullMonthlyUSD.toFixed(2)} USD mensuales</strong>, o tu Vitrina & Fidelización{" "}
+        <strong className="text-amber-300">Solo Digital por ${KFS_BRAND.pricing.digitalMonthlyUSD.toFixed(2)} USD mensuales</strong> (sin costos de setup ocultos y Peaje Gamificado del{" "}
+        <strong className="text-emerald-400">5% reducible a 3% permanente</strong>).
       </p>
-      <div className="inline-block bg-black border-2 border-red-500/80 rounded-lg px-6 py-3 shadow-[0_0_20px_rgba(239,68,68,0.3)]">
-        <p className="text-red-400 font-mono text-xl font-bold">
-          CUPOS RESTANTES TASA FUNDADOR (2%): <span className="text-4xl text-white ml-2 drop-shadow-md">{remainingNodes > 0 ? remainingNodes : 0}</span>
+      <div className="inline-block bg-black/80 border-2 border-amber-500/70 rounded-2xl px-5 py-3 shadow-[0_0_25px_rgba(245,158,11,0.2)]">
+        <p className="text-amber-300 font-mono text-sm sm:text-lg font-bold">
+          CUPOS OFERTA EXCLUSIVA ACTIVOS:{" "}
+          <span className="text-2xl sm:text-3xl text-white ml-1.5 font-black">{remainingNodes}</span>
         </p>
       </div>
     </div>

@@ -3,7 +3,7 @@
 import { KFS_BRAND } from "../config/brandConfig";
 import React, { createContext, useContext, useState, useEffect, useRef, useMemo, useCallback } from "react";
 import { supabase, isSupabaseConfigured, uploadAsset } from "./supabase";
-import { playScannerBeep, speakText, getStoreCoords, getCustomerCoords, playSyncChime, announcePaymentVoice } from "../lib/utils";
+import { playScannerBeep, speakText, getStoreCoords, getCustomerCoords, playSyncChime, announcePaymentVoice, calculateDeliveryFeeUSD, calculateHaversineDistanceKm } from "../lib/utils";
 import { useUI } from "./UIContext";
 import { getIndexedDBValue, setIndexedDBValue } from "../lib/indexedDB";
 import { 
@@ -31,13 +31,19 @@ import { MOCK_BCV_RATES } from "../config/rates";
 import { initialDB, CURRENT_WIPE_VERSION } from "../config/initialDB";
 import {
   DEMO_COMMERCE_ID,
+  DEMO_CATALOG_VERSION,
   DEMO_COMMERCE_CLIENT,
   DEMO_COMMERCE_PRODUCTS,
   DEMO_COMMERCE_VENDEDORES,
   DEMO_COMMERCE_VALES,
   DEMO_COMMERCE_RIDERS,
   DEMO_COMMERCE_TRANSACTIONS,
-  DEMO_COMMERCE_CUSTOMERS
+  DEMO_COMMERCE_ORDERS,
+  DEMO_COMMERCE_CUSTOMERS,
+  DEMO_COMMERCE_ZREPORT,
+  DEMO_COMMERCE_BLIND_AUDIT,
+  DEMO_COMMERCE_COUPONS,
+  DEMO_COMMERCE_EXPENSES
 } from "../config/demoCommerceDB";
 
 import { Tenant, TenantBranding, TenantSettings } from "../types/tenant";
@@ -75,6 +81,7 @@ interface KFSContextType {
   submitRewardTaskProof: (taskId: string, proofData: any) => Promise<void>;
   approveRewardSubmission: (submissionId: string, reviewerId?: string) => Promise<void>;
   rejectRewardSubmission: (submissionId: string, reason: string, reviewerId?: string) => Promise<void>;
+  forceCloudSync: () => Promise<void>;
   formatUSD: (val: number) => string;
   formatEUR: (val: number) => string;
   handleLogin: (role: string, password: string, email?: string | null) => Promise<boolean>;
@@ -736,8 +743,6 @@ export function KFSProvider({ children }: { children: React.ReactNode }) {
 
   // Hydration and Boot timer
   useEffect(() => {
-    let channel: any = null;
-    let pollingInterval: any = null;
     let cloudHubInterval: any = null;
     let removeVisibilityListeners: (() => void) | null = null;
     setIsClient(true);
@@ -752,8 +757,14 @@ export function KFSProvider({ children }: { children: React.ReactNode }) {
       } else if (hasAccessParams) {
         setView("login");
       } else if (window.location.pathname === "/" || window.location.pathname === "") {
-        setView("landing");
-        window.history.replaceState({ view: "landing" }, "", "");
+        const savedUserRaw = localStorage.getItem("kfs_os_current_user");
+        const savedView = localStorage.getItem("kfs_os_active_view");
+        if (savedUserRaw && savedView && savedView !== "landing") {
+          setView(savedView);
+        } else if (!savedUserRaw) {
+          setView("landing");
+          window.history.replaceState({ view: "landing" }, "", "");
+        }
       }
     }
 
@@ -823,13 +834,19 @@ export function KFSProvider({ children }: { children: React.ReactNode }) {
     }, 60000); // Verificar cada minuto
 
     // Sincronización con el Banco Central de Venezuela (API Route) con Polling de 30s
+    let isEffectMounted = true;
+    const bcvAbortControllers = new Set<AbortController>();
     const fetchBcvRates = () => {
-      fetch("/api/bcv")
+      if (!isEffectMounted || (typeof navigator !== "undefined" && !navigator.onLine)) return;
+      const controller = new AbortController();
+      bcvAbortControllers.add(controller);
+      fetch("/api/bcv", { signal: controller.signal })
         .then(res => {
           if (!res.ok) return null;
           return res.json().catch(() => null);
         })
         .then(data => {
+          if (!isEffectMounted) return;
           if (data && data.USD && data.EUR) {
             const isWeekend = new Date().getDay() === 0 || new Date().getDay() === 6;
             const finalUSD = data.USD; 
@@ -837,8 +854,6 @@ export function KFSProvider({ children }: { children: React.ReactNode }) {
             
             setRates((prev: any) => {
               if (prev.USD !== finalUSD || prev.EUR !== finalEUR) {
-                // speakText("Tasa del Banco Central de Venezuela actualizada.");
-                // showToast(`Tasa BCV actualizada: Bs. ${finalUSD.toFixed(2)} (USD) / Bs. ${finalEUR.toFixed(2)} (EUR)`, "success");
                 return { USD: finalUSD, EUR: finalEUR, isWeekend };
               }
               return prev;
@@ -846,56 +861,94 @@ export function KFSProvider({ children }: { children: React.ReactNode }) {
           }
         })
         .catch(err => {
-          console.error("Fallo al obtener BCV en polling", err);
+          if (!isEffectMounted || err?.name === "AbortError") return;
+          console.warn("Aviso al obtener BCV en polling:", err?.message || err);
+        })
+        .finally(() => {
+          bcvAbortControllers.delete(controller);
         });
     };
 
     fetchBcvRates();
     const bcvInterval = setInterval(fetchBcvRates, 30000);
 
-    const riderSimInterval = setInterval(() => {
-      setDb((prev: any) => {
-        let updated = false;
-        const newRiders = (prev.riders || []).map((r: any) => {
-          const activeTx = (prev.transactions || []).find(
-            (tx: any) => tx.assignedRiderId === r.id && tx.shippingStatus === "picked_up"
-          );
-          if (activeTx) {
-            const storePos = getStoreCoords(activeTx.clientId);
-            const customerPos = getCustomerCoords(activeTx.customerPhone || "default_cust");
-            const currentLat = r.lastLat || storePos.lat;
-            const currentLng = r.lastLng || storePos.lng;
-            const dLat = customerPos.lat - currentLat;
-            const dLng = customerPos.lng - currentLng;
-            const dist = Math.sqrt(dLat * dLat + dLng * dLng);
-            const step = 0.00045; // movement speed step
-            if (dist > step) {
-              updated = true;
-              return {
-                ...r,
-                lastLat: currentLat + (dLat / dist) * step,
-                lastLng: currentLng + (dLng / dist) * step,
-                lastLocationAt: new Date().toISOString()
-              };
-            } else if (dist > 0.00001) {
-              updated = true;
-              return {
-                ...r,
-                lastLat: customerPos.lat,
-                lastLng: customerPos.lng,
-                lastLocationAt: new Date().toISOString()
-              };
+    // Canales Supabase Realtime para Notificaciones WebSockets en Producción
+    let liveOrdersChannel: any = null;
+    let liveGpsChannel: any = null;
+
+    if (isSupabaseConfigured && typeof window !== "undefined") {
+      // A. Notificación en Tiempo Real de Pedidos Nitro Market
+      liveOrdersChannel = supabase
+        .channel("kfs-live-orders")
+        .on(
+          "postgres_changes",
+          { event: "INSERT", schema: "public", table: "orders" },
+          (payload: any) => {
+            const newOrder = payload.new;
+            if (!newOrder) return;
+
+            const activeUser = currentUserRef.current;
+            const currentStoreId = activeUser?.clientId || activeUser?.id;
+            const isRelevantStore =
+              !currentStoreId ||
+              newOrder.clientId === currentStoreId ||
+              activeUser?.role === "admin" ||
+              activeUser?.role === "promotora";
+
+            if (isRelevantStore) {
+              playSyncChime();
+              announcePaymentVoice(
+                Number(newOrder.amountUSD || 0),
+                newOrder.paymentMethod || "pedido",
+                "¡Nuevo pedido en vivo en Nitro Market!"
+              );
+              showToast(
+                `🛍️ ¡Nuevo pedido recibido de ${newOrder.customerName || "Cliente"} por $${Number(
+                  newOrder.amountUSD || 0
+                ).toFixed(2)} USD!`,
+                "success"
+              );
+
+              setDb((prevDb: any) => {
+                const exists = (prevDb.orders || []).some((o: any) => o.id === newOrder.id);
+                if (exists) return prevDb;
+                return {
+                  ...prevDb,
+                  orders: [newOrder, ...(prevDb.orders || [])]
+                };
+              });
             }
           }
-          return r;
-        });
-        if (updated) {
-          isRiderSimTickRef.current = true;
-          return { ...prev, riders: newRiders };
-        }
-        return prev;
-      });
-    }, 2000);
+        )
+        .subscribe();
+
+      // B. Telemetría GPS Satelital en Tiempo Real de Nitro Riders (LiveMap)
+      liveGpsChannel = supabase
+        .channel("riders-live-gps")
+        .on("broadcast", { event: "gps_update" }, ({ payload }: any) => {
+          if (
+            payload &&
+            payload.riderId &&
+            typeof payload.lat === "number" &&
+            typeof payload.lng === "number"
+          ) {
+            setDb((prevDb: any) => ({
+              ...prevDb,
+              riders: (prevDb.riders || []).map((r: any) =>
+                r.id === payload.riderId
+                  ? {
+                      ...r,
+                      lastLat: payload.lat,
+                      lastLng: payload.lng,
+                      lastLocationAt: payload.timestamp || new Date().toISOString()
+                    }
+                  : r
+              )
+            }));
+          }
+        })
+        .subscribe();
+    }
 
     try {
       const savedUser = localStorage.getItem("kfs_os_current_user");
@@ -956,51 +1009,115 @@ export function KFSProvider({ children }: { children: React.ReactNode }) {
               if (!parsed.clients.some((c: any) => c.id === "kfs-express") && !deletedKeys.includes("kfs-express")) {
                 parsed.clients.push(initialDB.clients[0]);
               }
-              // Ensure demo-comercio-kfs exists
-              if (!parsed.clients.some((c: any) => c.id === DEMO_COMMERCE_ID) && !deletedKeys.includes(DEMO_COMMERCE_ID)) {
-                parsed.clients.push(DEMO_COMMERCE_CLIENT);
+              // Ensure demo-comercio-kfs exists and its isolated demo catalog version is current (never touching real users)
+              const existingDemoClient = parsed.clients.find((c: any) => c.id === DEMO_COMMERCE_ID);
+              const hasDemoProducts = (parsed.products || []).some((p: any) => p.clientId === DEMO_COMMERCE_ID && Boolean(p.image));
+              const needsDemoUpgrade =
+                !deletedKeys.includes(DEMO_COMMERCE_ID) &&
+                (!existingDemoClient || existingDemoClient.demoCatalogVersion !== DEMO_CATALOG_VERSION || !hasDemoProducts);
+
+              if (needsDemoUpgrade) {
+                parsed.clients = [
+                  ...parsed.clients.filter((c: any) => c.id !== DEMO_COMMERCE_ID),
+                  DEMO_COMMERCE_CLIENT
+                ];
+                parsed.products = [
+                  ...(parsed.products || []).filter((p: any) => p.clientId !== DEMO_COMMERCE_ID),
+                  ...DEMO_COMMERCE_PRODUCTS
+                ];
+                parsed.riders = [
+                  ...(parsed.riders || []).filter((r: any) => r.id !== "rider-demo-1"),
+                  ...DEMO_COMMERCE_RIDERS
+                ];
               }
-              // Ensure default digital and demo products exist
+              // Ensure default digital products exist
               if (!parsed.products) parsed.products = [];
               initialDB.products.forEach((dp: any) => {
                 if (!parsed.products.some((p: any) => p.id === dp.id) && !deletedKeys.includes(dp.clientId)) {
                   parsed.products.push(dp);
                 }
               });
-              // Ensure demo sellers exist
-              if (!parsed.vendedores) parsed.vendedores = [];
-              DEMO_COMMERCE_VENDEDORES.forEach((v: any) => {
-                if (!parsed.vendedores.some((existingV: any) => existingV.id === v.id)) {
-                  parsed.vendedores.push(v);
+              // Ensure demo collections & locally placed demo web orders exist without touching real tenants
+              if (!deletedKeys.includes(DEMO_COMMERCE_ID)) {
+                if (!parsed.vendedores) parsed.vendedores = [];
+                DEMO_COMMERCE_VENDEDORES.forEach((v: any) => {
+                  if (!parsed.vendedores.some((existingV: any) => existingV.id === v.id)) {
+                    parsed.vendedores.push(v);
+                  }
+                });
+                if (!parsed.vales) parsed.vales = [];
+                DEMO_COMMERCE_VALES.forEach((val: any) => {
+                  if (!parsed.vales.some((existingVal: any) => existingVal.id === val.id)) {
+                    parsed.vales.push(val);
+                  }
+                });
+                if (!parsed.riders) parsed.riders = [];
+                DEMO_COMMERCE_RIDERS.forEach((r: any) => {
+                  if (!parsed.riders.some((existingR: any) => existingR.id === r.id)) {
+                    parsed.riders.push(r);
+                  }
+                });
+                if (!parsed.transactions) parsed.transactions = [];
+                if (!parsed.transactions.some((t: any) => t.clientId === DEMO_COMMERCE_ID)) {
+                  parsed.transactions.push(...DEMO_COMMERCE_TRANSACTIONS);
                 }
-              });
-              // Ensure demo vales exist
-              if (!parsed.vales) parsed.vales = [];
-              DEMO_COMMERCE_VALES.forEach((val: any) => {
-                if (!parsed.vales.some((existingVal: any) => existingVal.id === val.id)) {
-                  parsed.vales.push(val);
+                if (!parsed.expenses) parsed.expenses = [];
+                if (!parsed.expenses.some((e: any) => e.clientId === DEMO_COMMERCE_ID)) {
+                  parsed.expenses.push(...DEMO_COMMERCE_EXPENSES);
                 }
-              });
-              // Ensure demo riders exist
-              if (!parsed.riders) parsed.riders = [];
-              DEMO_COMMERCE_RIDERS.forEach((r: any) => {
-                if (!parsed.riders.some((existingR: any) => existingR.id === r.id)) {
-                  parsed.riders.push(r);
+                if (!parsed.coupons) parsed.coupons = [];
+                if (!parsed.coupons.some((c: any) => c.clientId === DEMO_COMMERCE_ID)) {
+                  parsed.coupons.push(...DEMO_COMMERCE_COUPONS);
                 }
-              });
-              // Ensure demo transactions exist
-              if (!parsed.transactions) parsed.transactions = [];
-              if (!parsed.transactions.some((t: any) => t.clientId === DEMO_COMMERCE_ID)) {
-                parsed.transactions.push(...DEMO_COMMERCE_TRANSACTIONS);
+                if (!parsed.zReports) parsed.zReports = [];
+                if (!parsed.zReports.some((z: any) => z.clientId === DEMO_COMMERCE_ID)) {
+                  parsed.zReports.push(DEMO_COMMERCE_ZREPORT);
+                }
+                if (!parsed.blindAudits) parsed.blindAudits = [];
+                if (!parsed.blindAudits.some((b: any) => b.clientId === DEMO_COMMERCE_ID)) {
+                  parsed.blindAudits.push(DEMO_COMMERCE_BLIND_AUDIT);
+                }
+                if (!parsed.customers) parsed.customers = [];
+                DEMO_COMMERCE_CUSTOMERS.forEach((cust: any) => {
+                  if (!parsed.customers.some((existingC: any) => existingC.id === cust.id)) {
+                    parsed.customers.push(cust);
+                  }
+                });
+                if (!parsed.orders) parsed.orders = [];
+                DEMO_COMMERCE_ORDERS.forEach((ord: any) => {
+                  if (!parsed.orders.some((existingO: any) => existingO.id === ord.id)) {
+                    parsed.orders.push(ord);
+                  }
+                });
+                try {
+                  const rawPendingWeb = localStorage.getItem("kfs_pending_web_orders");
+                  if (rawPendingWeb) {
+                    const parsedWeb = JSON.parse(rawPendingWeb);
+                    if (Array.isArray(parsedWeb)) {
+                      parsedWeb.forEach((webOrd: any) => {
+                        if (webOrd?.id && !parsed.orders.some((o: any) => o.id === webOrd.id)) {
+                          parsed.orders.unshift(webOrd);
+                        }
+                      });
+                    }
+                  }
+                } catch {}
               }
               setDb(parsed);
             }
           }
 
+          // Unblock UI immediately after local IndexedDB hydration (<200ms) while cloud sync merges in background
+          setIsDataLoaded(true);
+          setIsBooting(false);
+
           const hydrateUniversalCloud = async () => {
             if (typeof window !== "undefined" && navigator.onLine) {
               try {
-                const cloudRes = await fetch("/api/kfs/sync", { cache: "no-store" });
+                const activeUser = currentUserRef.current;
+                const targetClientId = activeUser?.clientId || activeUser?.id || DEMO_COMMERCE_ID;
+                const syncUrl = `/api/kfs/sync?clientId=${encodeURIComponent(targetClientId)}&role=${encodeURIComponent(activeUser?.role || "guest")}`;
+                const cloudRes = await fetch(syncUrl, { cache: "no-store" });
                 if (cloudRes.ok) {
                   const cloudData = await cloudRes.json();
                   if (cloudData && cloudData.db_state) {
@@ -1016,7 +1133,8 @@ export function KFSProvider({ children }: { children: React.ReactNode }) {
                       setDb((prevDb: any) => {
                         if (prevDb.kreatekCore?.wipeVersion === CURRENT_WIPE_VERSION) return prevDb;
                         const upgradedDb = upgradeToNewBaseline(prevDb, initialDB);
-                        localStorage.setItem("kfs_os_db_prod", JSON.stringify(upgradedDb));
+                        setIndexedDBValue("kfs_os_db_prod", upgradedDb).catch(() => {});
+                        try { localStorage.setItem("kfs_os_db_prod", JSON.stringify(upgradedDb)); } catch (_) {}
                         return upgradedDb;
                       });
                     } else {
@@ -1052,7 +1170,8 @@ export function KFSProvider({ children }: { children: React.ReactNode }) {
               if (typeof window === "undefined" || !navigator.onLine) return;
               try {
                 const since = lastRemoteUpdatedAtRef.current || "";
-                const res = await fetch(`/api/kfs/sync?since=${encodeURIComponent(since)}`, {
+                const activeClientId = currentUserRef.current?.clientId || currentUserRef.current?.id || DEMO_COMMERCE_ID;
+                const res = await fetch(`/api/kfs/sync?since=${encodeURIComponent(since)}&clientId=${encodeURIComponent(activeClientId)}`, {
                   cache: "no-store"
                 });
                 if (!res.ok) return;
@@ -1071,7 +1190,8 @@ export function KFSProvider({ children }: { children: React.ReactNode }) {
                     setDb((prevDb: any) => {
                       if (prevDb.kreatekCore?.wipeVersion === CURRENT_WIPE_VERSION) return prevDb;
                       const upgradedDb = upgradeToNewBaseline(prevDb, initialDB);
-                      localStorage.setItem("kfs_os_db_prod", JSON.stringify(upgradedDb));
+                      setIndexedDBValue("kfs_os_db_prod", upgradedDb).catch(() => {});
+                      try { localStorage.setItem("kfs_os_db_prod", JSON.stringify(upgradedDb)); } catch (_) {}
                       return upgradedDb;
                     });
                   } else {
@@ -1104,7 +1224,8 @@ export function KFSProvider({ children }: { children: React.ReactNode }) {
             const handleVisibilitySync = () => {
               if (typeof document !== "undefined" && document.visibilityState === "visible" && navigator.onLine) {
                 const since = lastRemoteUpdatedAtRef.current || "";
-                fetch(`/api/kfs/sync?since=${encodeURIComponent(since)}`, { cache: "no-store" })
+                const activeClientId = currentUserRef.current?.clientId || currentUserRef.current?.id || DEMO_COMMERCE_ID;
+                fetch(`/api/kfs/sync?since=${encodeURIComponent(since)}&clientId=${encodeURIComponent(activeClientId)}`, { cache: "no-store" })
                   .then((r) => r.json())
                   .then((data) => {
                     if (data.status === "updated" && data.db_state) {
@@ -1155,7 +1276,8 @@ export function KFSProvider({ children }: { children: React.ReactNode }) {
                         if (prevDb.kreatekCore?.wipeVersion === CURRENT_WIPE_VERSION) return prevDb;
                         console.log("[Supabase Cloud] Versión de BD antigua detectada. Forzando actualización con preservación de datos.");
                         const upgradedDb = upgradeToNewBaseline(prevDb, initialDB);
-                        localStorage.setItem("kfs_os_db_prod", JSON.stringify(upgradedDb));
+                        setIndexedDBValue("kfs_os_db_prod", upgradedDb).catch(() => {});
+                        try { localStorage.setItem("kfs_os_db_prod", JSON.stringify(upgradedDb)); } catch (_) {}
                         return upgradedDb;
                       });
                     } else {
@@ -1164,12 +1286,16 @@ export function KFSProvider({ children }: { children: React.ReactNode }) {
                       });
                       console.log("[Supabase Cloud] Base de datos restaurada desde la nube y fusionada con estado local.");
                     }
-                  } else if (error && error.code === 'PGRST116') {
-                    setDb((prevDb: any) => {
-                      console.log("[Supabase Cloud] Fila no encontrada. Restaurando nube con estado local.");
-                      supabase.from("kfs_store_states").upsert({ id: syncId, db_state: prevDb, updated_at: new Date().toISOString() }).then(() => {});
-                      return prevDb;
-                    });
+                  } else if (error) {
+                    if (error.code === '42501' || error.status === 401 || error.status === 403 || error.message?.includes('permission denied')) {
+                      console.info("[Supabase Cloud] Acceso anónimo protegido por RLS en kfs_store_states. Hidratación asegurada vía Universal Cloud Hub API.");
+                    } else if (error.code === 'PGRST116') {
+                      setDb((prevDb: any) => {
+                        console.log("[Supabase Cloud] Fila no encontrada. Restaurando nube con estado local.");
+                        supabase.from("kfs_store_states").upsert({ id: syncId, db_state: prevDb, updated_at: new Date().toISOString() }).catch(() => {});
+                        return prevDb;
+                      });
+                    }
                   }
                 })
                 .catch((err: any) => {
@@ -1298,16 +1424,16 @@ export function KFSProvider({ children }: { children: React.ReactNode }) {
     }, 10000);
 
     return () => {
+      isEffectMounted = false;
+      bcvAbortControllers.forEach((c) => c.abort());
+      bcvAbortControllers.clear();
       window.removeEventListener("popstate", handlePopState);
       clearInterval(expiryInterval);
       clearInterval(bcvInterval);
-      if (typeof riderSimInterval !== "undefined") clearInterval(riderSimInterval);
-      if (typeof pollingInterval !== "undefined" && pollingInterval) clearInterval(pollingInterval);
-      if (typeof cloudHubInterval !== "undefined" && cloudHubInterval) clearInterval(cloudHubInterval);
-      if (typeof removeVisibilityListeners === "function" && removeVisibilityListeners) removeVisibilityListeners();
-      if (typeof channel !== "undefined" && channel) {
-        channel.unsubscribe();
-      }
+      if (liveOrdersChannel) liveOrdersChannel.unsubscribe();
+      if (liveGpsChannel) liveGpsChannel.unsubscribe();
+      if (cloudHubInterval) clearInterval(cloudHubInterval);
+      if (removeVisibilityListeners) removeVisibilityListeners();
     };
   }, []);
 
@@ -1584,7 +1710,7 @@ export function KFSProvider({ children }: { children: React.ReactNode }) {
     // Helper for password matching
     const hashedPass = await hashPassword(safePass);
     const matchesPass = (userPass: string) => {
-      if (!userPass) return true;
+      if (!userPass) return false;
       return userPass === safePass || userPass === hashedPass || (isS25UltraOfflineMode() && safePass === "000");
     };
 
@@ -1998,8 +2124,8 @@ export function KFSProvider({ children }: { children: React.ReactNode }) {
             if (c.id === topup.userId) {
               const targetPromoterId = c.referred_by_promoter_id;
               if (targetPromoterId && promoterCommissionUSD > 0) {
-                const rateUSD = prev.rates?.USD || 36.45;
-                const rateEUR = prev.rates?.EUR || 39.20;
+                const rateUSD = prev.rates?.USD || 745.64;
+                const rateEUR = prev.rates?.EUR || 805.29;
                 const commissionEUR = (promoterCommissionUSD * rateUSD) / rateEUR;
                 prev.promotoras = (prev.promotoras || []).map((p: any) => 
                   p.id === targetPromoterId ? { ...p, passiveEarningsEUR: (p.passiveEarningsEUR || 0) + commissionEUR } : p
@@ -2201,7 +2327,7 @@ export function KFSProvider({ children }: { children: React.ReactNode }) {
     });
     if (existing) {
       const hashedPass = await hashPassword(password || "");
-      if (!existing.password || existing.password === password || existing.password === hashedPass || password === "000") {
+      if (!existing.password || existing.password === password || existing.password === hashedPass || (existing.id === DEMO_COMMERCE_ID && password === "000")) {
         setCurrentUser({ ...existing, role: "customer" });
         setView("customer");
         showToast(`Bienvenido de nuevo, ${existing.name}!`, "success");
@@ -2299,12 +2425,26 @@ export function KFSProvider({ children }: { children: React.ReactNode }) {
     showToast(`Cuenta creada exitosamente. Bienvenido ${name}!`);
   };
 
+  const resolveClientMonthlyFeeUSD = (client: any): number => {
+    const isDigitalOnly =
+      client?.business_preset === "AXIS-ONLY" ||
+      client?.subscription?.plan === "exclusive_digital_20" ||
+      client?.subscription?.plan_type === "exclusive_digital_20";
+    const defaultFee = isDigitalOnly ? 20.0 : 30.0;
+    const rawFee = client?.subscription?.monthly_fee_usd ?? client?.subscription?.costUSD;
+    if (typeof rawFee === "number" && rawFee > 0 && rawFee !== 100 && rawFee !== 6) {
+      return rawFee;
+    }
+    return defaultFee;
+  };
+
   const processMonthlyBilling = (clientId: string) => {
+    const clientSnap = (db.clients || []).find((c: any) => c.id === clientId);
+    const snapFeeUSD = resolveClientMonthlyFeeUSD(clientSnap);
+
     setDb((prev: any) => {
       const client = (prev.clients || []).find((c: any) => c.id === clientId);
-      const costUSD = client?.subscription?.monthly_fee_usd !== undefined 
-        ? client.subscription.monthly_fee_usd 
-        : (client?.subscription?.costUSD !== undefined ? client.subscription.costUSD : 100.00);
+      const costUSD = resolveClientMonthlyFeeUSD(client);
 
       if (!client || (client.walletBalanceUSD || 0) < costUSD) {
         return {
@@ -2336,6 +2476,8 @@ export function KFSProvider({ children }: { children: React.ReactNode }) {
           walletBalanceUSD: Math.max(0, (c.walletBalanceUSD || 0) - costUSD),
           subscription: { 
             ...(c.subscription || {}), 
+            monthly_fee_usd: costUSD,
+            costUSD,
             status: "active", 
             payment_status: "settled",
             is_trial_active: false,
@@ -2355,11 +2497,11 @@ export function KFSProvider({ children }: { children: React.ReactNode }) {
     // Safety check for logs
     setTimeout(() => {
       const clientForCost = db.clients.find((c: any) => c.id === clientId);
-      const costForAction = clientForCost?.subscription?.monthly_fee_usd !== undefined ? clientForCost.subscription.monthly_fee_usd : 100.00;
-      logAction("System", "AUTO_BILLING", `Se dedujeron $${costForAction} a ${clientId}. Ganancias repartidas.`);
+      const costForAction = resolveClientMonthlyFeeUSD(clientForCost);
+      logAction("System", "AUTO_BILLING", `Se dedujeron $${costForAction.toFixed(2)} USD a ${clientId}. Ganancias repartidas.`);
     }, 100);
 
-    showToast("Ciclo de Facturación Procesado ($100 USD)", "success");
+    showToast(`Ciclo de Facturación Procesado ($${snapFeeUSD.toFixed(2)} USD)`, "success");
   };
 
   const requestPayout = async (amountUSD: number, bankDetails: string) => {
@@ -2402,12 +2544,42 @@ export function KFSProvider({ children }: { children: React.ReactNode }) {
            let updatedClients = prev.clients || [];
            let updatedPromotoras = prev.promotoras || [];
            
+           const totalToDeductUSD = Number((amountUSD * 1.02).toFixed(2)); // 2% Withdrawal Fee matched with server
+           const usdToEurRatio = (rates.USD && rates.EUR) ? (rates.USD / rates.EUR) : (1 / 1.08);
+           const amountEUR = Number((amountUSD * usdToEurRatio).toFixed(2));
+           const totalToDeductEUR = Number((totalToDeductUSD * usdToEurRatio).toFixed(2));
+
            if (currentUser.role === 'dueño' || currentUser.role === 'client' || currentUser.role === 'comercio' || currentUser.role === 'b2b') {
-             updatedClients = updatedClients.map((c: any) => c.id === currentUser.id ? { ...c, salesUSD: Math.max(0, (c.salesUSD || 0) - amountUSD), pendingPayoutUSD: (c.pendingPayoutUSD || 0) + amountUSD } : c);
-             setCurrentUser({ ...currentUser, salesUSD: Math.max(0, (currentUser.salesUSD || 0) - amountUSD), pendingPayoutUSD: (currentUser.pendingPayoutUSD || 0) + amountUSD });
+             updatedClients = updatedClients.map((c: any) => {
+               if (c.id !== currentUser.id) return c;
+               const walletBal = c.walletBalanceUSD || 0;
+               const salesBal = c.salesUSD || 0;
+               let rem = totalToDeductUSD;
+               const newWallet = Math.max(0, walletBal - rem);
+               rem -= (walletBal - newWallet);
+               const newSales = Math.max(0, salesBal - rem);
+               return {
+                 ...c,
+                 walletBalanceUSD: Number(newWallet.toFixed(2)),
+                 salesUSD: Number(newSales.toFixed(2)),
+                 pendingPayoutUSD: Number(((c.pendingPayoutUSD || 0) + amountUSD).toFixed(2))
+               };
+             });
+             const uWallet = currentUser.walletBalanceUSD || 0;
+             const uSales = currentUser.salesUSD || 0;
+             let uRem = totalToDeductUSD;
+             const nextUWallet = Math.max(0, uWallet - uRem);
+             uRem -= (uWallet - nextUWallet);
+             const nextUSales = Math.max(0, uSales - uRem);
+             setCurrentUser({
+               ...currentUser,
+               walletBalanceUSD: Number(nextUWallet.toFixed(2)),
+               salesUSD: Number(nextUSales.toFixed(2)),
+               pendingPayoutUSD: Number(((currentUser.pendingPayoutUSD || 0) + amountUSD).toFixed(2))
+             });
            } else {
-             updatedPromotoras = updatedPromotoras.map((p: any) => p.id === currentUser.id ? { ...p, passiveEarningsEUR: Math.max(0, (p.passiveEarningsEUR || 0) - amountUSD), pendingPayoutEUR: (p.pendingPayoutEUR || 0) + amountUSD } : p);
-             setCurrentUser({ ...currentUser, passiveEarningsEUR: Math.max(0, (currentUser.passiveEarningsEUR || 0) - amountUSD), pendingPayoutEUR: (currentUser.pendingPayoutEUR || 0) + amountUSD });
+             updatedPromotoras = updatedPromotoras.map((p: any) => p.id === currentUser.id ? { ...p, passiveEarningsEUR: Number(Math.max(0, (p.passiveEarningsEUR || 0) - totalToDeductEUR).toFixed(2)), pendingPayoutEUR: Number(((p.pendingPayoutEUR || 0) + amountEUR).toFixed(2)) } : p);
+             setCurrentUser({ ...currentUser, passiveEarningsEUR: Number(Math.max(0, (currentUser.passiveEarningsEUR || 0) - totalToDeductEUR).toFixed(2)), pendingPayoutEUR: Number(((currentUser.pendingPayoutEUR || 0) + amountEUR).toFixed(2)) });
            }
 
            return { 
@@ -2442,6 +2614,17 @@ export function KFSProvider({ children }: { children: React.ReactNode }) {
   const logout = () => {
     setCurrentUser(null);
     setView("login");
+    if (typeof window !== "undefined") {
+      try {
+        sessionStorage.removeItem("kfs_demo_session");
+      } catch {}
+      localStorage.removeItem("kfs_os_current_user");
+      localStorage.setItem("kfs_os_active_view", "login");
+      const p = window.location.pathname;
+      if (p && p !== "/" && p !== "") {
+        window.location.href = "/#login";
+      }
+    }
   };
 
   const registerFreeUser = async (clientData: any, promotoraId: string) => {
@@ -2476,8 +2659,9 @@ export function KFSProvider({ children }: { children: React.ReactNode }) {
       k_points_balance: 2000,
       real_balance: 0,
       subscription: clientData.subscription || {
-        plan_type: 'contract_b2b_chacao',
-        monthly_fee_usd: 100.00,
+        plan_type: clientData.business_preset === 'AXIS-ONLY' ? 'exclusive_digital_20' : 'exclusive_full_30',
+        monthly_fee_usd: clientData.business_preset === 'AXIS-ONLY' ? 20.00 : 30.00,
+        costUSD: clientData.business_preset === 'AXIS-ONLY' ? 20.00 : 30.00,
         contract_duration_days: 90,
         billing_day_of_month: 5,
         contract_start_date: new Date().toISOString(),
@@ -2512,9 +2696,15 @@ export function KFSProvider({ children }: { children: React.ReactNode }) {
     return newClient;
   };
 
-  const registerCommerceWithOffer = async (clientData: any, offerType: "demo" | "pionero") => {
+  const registerCommerceWithOffer = async (clientData: any, offerType: "demo" | "pionero" | "full" | "digital") => {
+    const isDigital = offerType === "digital" || clientData.business_preset === "AXIS-ONLY";
+    const resolvedPreset = isDigital ? "AXIS-ONLY" : (clientData.business_preset || "RETAIL-QUICK");
+    const offerFeeUSD = isDigital ? 20.00 : 30.00;
+    const planLabel = isDigital ? "Solo Digital ($20/mes)" : "Todo Incluido ($30/mes)";
+
     const newClient = {
       ...clientData,
+      business_preset: resolvedPreset,
       password: await hashPassword(clientData.password),
       id: `c${Date.now()}`,
       salesUSD: 0,
@@ -2531,8 +2721,10 @@ export function KFSProvider({ children }: { children: React.ReactNode }) {
       k_points_balance: 0,
       real_balance: 0,
       subscription: clientData.subscription || {
-        plan_type: 'contract_b2b_chacao',
-        monthly_fee_usd: 100.00,
+        plan_type: isDigital ? 'exclusive_digital_20' : 'exclusive_full_30',
+        plan: isDigital ? 'exclusive_digital_20' : 'exclusive_full_30',
+        monthly_fee_usd: offerFeeUSD,
+        costUSD: offerFeeUSD,
         contract_duration_days: 90,
         billing_day_of_month: 5,
         contract_start_date: new Date().toISOString(),
@@ -2545,7 +2737,7 @@ export function KFSProvider({ children }: { children: React.ReactNode }) {
       createdAt: new Date().toISOString(),
     };
 
-    logAction("System", "REGISTER_COMMERCE_OFFER", `Comercio registrado: ${clientData.company} bajo oferta: ${offerType}`);
+    logAction("System", "REGISTER_COMMERCE_OFFER", `Comercio registrado: ${clientData.company} bajo oferta: ${planLabel}`);
 
     setDb((prev: any) => ({
       ...prev,
@@ -2554,23 +2746,37 @@ export function KFSProvider({ children }: { children: React.ReactNode }) {
 
     syncSingleClient(newClient);
 
-    showToast(`¡Bienvenido! Tu comercio ha sido registrado con el plan ${offerType}.`, "success");
+    showToast(`¡Bienvenido! Tu comercio ha sido activado con Oferta Exclusiva ${planLabel}.`, "success");
     setCurrentUser({ ...newClient, role: "dueño" });
     setView("client");
     return newClient;
   };
 
   const upgradeToPremium = async (clientId: string, promotoraId: string) => {
-    logAction("System", "PREMIUM_UPGRADE", `Usuario ${clientId} ascendido a Premium por Promotora ${promotoraId}`);
+    const targetClient = (db.clients || []).find((c: any) => c.id === clientId);
+    const feeUSD = resolveClientMonthlyFeeUSD(targetClient);
+    const promoShareUSD = feeUSD * 0.5;
+    logAction("System", "PREMIUM_UPGRADE", `Comercio ${clientId} activado en Oferta Exclusiva ($${feeUSD}/mes) por Promotora ${promotoraId}`);
 
     setDb((prev: any) => {
+      const rateUSD = prev.rates?.USD || 745.64;
+      const rateEUR = prev.rates?.EUR || 805.29;
+      const shareEUR = (promoShareUSD * rateUSD) / rateEUR;
+
       const updatedClients = (prev.clients || []).map((c: any) => {
         if (c.id === clientId) {
+          const cFee = resolveClientMonthlyFeeUSD(c);
           return {
             ...c,
             account_tier: "premium",
             is_k_points_locked: false,
-            real_balance: (c.real_balance || 0) + 5.00, // $5.00 ingreso líquido
+            subscription: {
+              ...(c.subscription || {}),
+              plan_type: c.business_preset === "AXIS-ONLY" ? "exclusive_digital_20" : "exclusive_full_30",
+              monthly_fee_usd: cFee,
+              costUSD: cFee,
+              status: "active"
+            }
           };
         }
         return c;
@@ -2581,7 +2787,7 @@ export function KFSProvider({ children }: { children: React.ReactNode }) {
           return {
             ...p,
             upgrades_sold: (p.upgrades_sold || 0) + 1,
-            passiveEarningsEUR: (p.passiveEarningsEUR || 0) + 1.00 // $1.00 Comisión Promotora
+            passiveEarningsEUR: (p.passiveEarningsEUR || 0) + shareEUR
           };
         }
         return p;
@@ -2589,8 +2795,8 @@ export function KFSProvider({ children }: { children: React.ReactNode }) {
 
       const updatedCore = {
         ...prev.kreatekCore,
-        earningsEUR: (prev.kreatekCore?.earningsEUR || 0) + 4.00,
-        netEarningsEUR: (prev.kreatekCore?.netEarningsEUR || 0) + 4.00
+        earningsEUR: (prev.kreatekCore?.earningsEUR || 0) + shareEUR,
+        netEarningsEUR: (prev.kreatekCore?.netEarningsEUR || 0) + shareEUR
       };
 
       return {
@@ -2601,7 +2807,7 @@ export function KFSProvider({ children }: { children: React.ReactNode }) {
       };
     });
     
-    showToast("Upgrade a Premium completado. Bono desbloqueado.", "success");
+    showToast(`Plan Oferta Exclusiva ($${feeUSD.toFixed(0)}/mes) activado. Comisión ($${promoShareUSD.toFixed(2)} USD) acreditada.`, "success");
   };
 
   const registerVendedor = (vendedorData: any) => {
@@ -2673,7 +2879,7 @@ export function KFSProvider({ children }: { children: React.ReactNode }) {
 
     if (existingClient) {
       const hashedPass = await hashPassword(clientData.password || "");
-      if (!existingClient.password || existingClient.password === clientData.password || existingClient.password === hashedPass || clientData.password === "000") {
+      if (!existingClient.password || existingClient.password === clientData.password || existingClient.password === hashedPass || (existingClient.id === DEMO_COMMERCE_ID && clientData.password === "000")) {
         setCurrentUser({ ...existingClient, role: "dueño" });
         setView("client");
         showToast(`Comercio existente detectado. Sesión iniciada: ${existingClient.company}`, "success");
@@ -2778,18 +2984,27 @@ export function KFSProvider({ children }: { children: React.ReactNode }) {
       ],
       business_preset: preset,
       preset_metadata,
-      subscription: {
-        plan: clientData.subscriptionPlan || "kfs_pro",
-        costUSD: clientData.subscriptionCost || 6,
+      subscription: clientData.subscription ? {
+        ...clientData.subscription,
+        monthly_fee_usd: clientData.subscription.monthly_fee_usd || (preset === "AXIS-ONLY" ? 20 : 30),
+        costUSD: clientData.subscription.costUSD || (preset === "AXIS-ONLY" ? 20 : 30),
+        nextBillingDate: clientData.subscription.nextBillingDate || nextMonth.toISOString()
+      } : {
+        plan: clientData.subscriptionPlan || (preset === "AXIS-ONLY" ? "exclusive_digital_20" : "exclusive_full_30"),
+        plan_type: preset === "AXIS-ONLY" ? "exclusive_digital_20" : "exclusive_full_30",
+        monthly_fee_usd: clientData.subscriptionCost || (preset === "AXIS-ONLY" ? 20 : 30),
+        costUSD: clientData.subscriptionCost || (preset === "AXIS-ONLY" ? 20 : 30),
         status: "active",
         nextBillingDate: nextMonth.toISOString()
       }
     };
-    logAction("System", "REGISTER_CLIENT", `Comercio Registrado: ${clientData.company} bajo promotora: ${promotoraId}`);
+    const activePlanFeeUSD = newClient.subscription.monthly_fee_usd || (preset === "AXIS-ONLY" ? 20 : 30);
+    const promoterShareUSD = activePlanFeeUSD * 0.5;
+    logAction("System", "REGISTER_CLIENT", `Comercio Registrado: ${clientData.company} ($${activePlanFeeUSD}/mes) bajo promotora: ${promotoraId}`);
 
     setDb((prev: any) => {
-      const setupBonusEUR = (32.50 * rates.USD) / rates.EUR;
-      const coreSetupEUR = (32.50 * rates.USD) / rates.EUR;
+      const setupBonusEUR = (promoterShareUSD * rates.USD) / rates.EUR;
+      const coreSetupEUR = (promoterShareUSD * rates.USD) / rates.EUR;
 
       const updatedPromotoras = (prev.promotoras || []).map((p: any) => {
         if (p.id === promotoraId) {
@@ -2819,7 +3034,7 @@ export function KFSProvider({ children }: { children: React.ReactNode }) {
     // Write-Through Cache
     syncSingleClient(newClient);
 
-    showToast("Setup de Cliente completado con éxito. Bono de Instalación ($37.50) liquidado a la Promotora.");
+    showToast(`Comercio activado ($${activePlanFeeUSD.toFixed(2)} USD/mes). Comisión de afiliación ($${promoterShareUSD.toFixed(2)} USD) acreditada a la Promotora.`);
     
     // Auto-login the new merchant (unless registration was initiated from promotora dashboard)
     if (view !== "promotora" && view !== "core") {
@@ -2850,7 +3065,7 @@ export function KFSProvider({ children }: { children: React.ReactNode }) {
 
     if (existingPromo) {
       const hashedPass = await hashPassword(promoData.password || "");
-      if (!existingPromo.password || existingPromo.password === promoData.password || existingPromo.password === hashedPass || promoData.password === "000") {
+      if (!existingPromo.password || existingPromo.password === promoData.password || existingPromo.password === hashedPass || (existingPromo.id === DEMO_COMMERCE_ID && promoData.password === "000")) {
         setCurrentUser({ ...existingPromo, role: "promotora" });
         setView("promotora");
         showToast(`Promotora existente detectada. Sesión iniciada: ${existingPromo.name}`, "success");
@@ -3037,6 +3252,8 @@ export function KFSProvider({ children }: { children: React.ReactNode }) {
   };
 
   const paySubscription = (clientId: string, reference: string) => {
+    const targetClient = (db.clients || []).find((c: any) => c.id === clientId);
+    const feeUSD = resolveClientMonthlyFeeUSD(targetClient);
     setDb((prev: any) => ({
       ...prev,
       clients: (prev.clients || []).map((c: any) => 
@@ -3044,6 +3261,8 @@ export function KFSProvider({ children }: { children: React.ReactNode }) {
           ...c, 
           subscription: { 
             ...(c.subscription || {}), 
+            monthly_fee_usd: resolveClientMonthlyFeeUSD(c),
+            costUSD: resolveClientMonthlyFeeUSD(c),
             status: 'pending_verification', 
             lastPaymentRef: reference,
             last_payment_reference: reference
@@ -3051,10 +3270,12 @@ export function KFSProvider({ children }: { children: React.ReactNode }) {
         } : c
       )
     }));
-    showToast("Comprobante de cuota mensual ($100 USD) enviado al Core. Esperando conciliación.", "success");
+    showToast(`Comprobante de suscripción mensual ($${feeUSD.toFixed(2)} USD) enviado al Core. Esperando conciliación.`, "success");
   };
 
   const approveSubscription = (clientId: string) => {
+    const snapClient = (db.clients || []).find((c: any) => c.id === clientId);
+    const snapCostUSD = resolveClientMonthlyFeeUSD(snapClient);
     setDb((prev: any) => {
       const client = (prev.clients || []).find((c: any) => c.id === clientId);
       if (!client) return prev;
@@ -3062,9 +3283,7 @@ export function KFSProvider({ children }: { children: React.ReactNode }) {
       const nextMonth = new Date();
       nextMonth.setMonth(nextMonth.getMonth() + 1);
       
-      const costUSD = client.subscription?.monthly_fee_usd !== undefined 
-        ? client.subscription.monthly_fee_usd 
-        : (client.subscription?.costUSD !== undefined ? client.subscription.costUSD : 100.00);
+      const costUSD = resolveClientMonthlyFeeUSD(client);
       const costEUR = (costUSD * rates.USD) / rates.EUR;
       const coreCut = costEUR * 0.5;
       const promoCut = costEUR * 0.5;
@@ -3082,6 +3301,7 @@ export function KFSProvider({ children }: { children: React.ReactNode }) {
       const updatedSubscription = {
         ...(client.subscription || {}),
         monthly_fee_usd: costUSD,
+        costUSD,
         contract_duration_days: client.subscription?.contract_duration_days || 90,
         billing_day_of_month: client.subscription?.billing_day_of_month || 5,
         status: 'active',
@@ -3104,13 +3324,14 @@ export function KFSProvider({ children }: { children: React.ReactNode }) {
         )
       };
     });
-    showToast("Suscripción aprobada y comercio reactivado exitosamente ($100 USD).", "success");
+    showToast(`Suscripción aprobada y comercio reactivado exitosamente ($${snapCostUSD.toFixed(2)} USD/mes).`, "success");
   };
 
   const requestSubscriptionCancellation = (clientId: string, reason?: string) => {
     const client = (db.clients || []).find((c: any) => c.id === clientId);
     if (!client) return;
 
+    const feeUSD = resolveClientMonthlyFeeUSD(client);
     const startDate = client.subscription?.contract_start_date || client.createdAt || client.created_at || new Date().toISOString();
     const isWithin7Days = Date.now() <= new Date(startDate).getTime() + (7 * 24 * 60 * 60 * 1000) || client.subscription?.is_trial_active;
 
@@ -3125,19 +3346,19 @@ export function KFSProvider({ children }: { children: React.ReactNode }) {
     const newTicket = {
       id: `ticket_refund_${Date.now()}`,
       clientId: client.id,
-      tag: "REEMBOLSO_GARANTIZADO_100_USD",
-      subject: `[REEMBOLSO_GARANTIZADO_100_USD] Cancelación en Garantía (7 Días) - ${client.company || client.name || "Comercio"}`,
+      tag: "REEMBOLSO_GARANTIZADO_OFERTA_EXCLUSIVA",
+      subject: `[GARANTÍA 7 DÍAS - $${feeUSD.toFixed(2)} USD] Cancelación en Garantía - ${client.company || client.name || "Comercio"}`,
       status: "open",
       priority: "high",
       createdAt: new Date().toISOString(),
       messages: [
         {
           author: client.company || "Comercio",
-          text: `Solicitud de garantía de 7 días activada. Motivo: ${reason || "Cancelación de servicio en período de prueba de 7 días"}. Solicitamos conciliación de reembolso garantizado de $100 USD.`
+          text: `Solicitud de garantía de 7 días activada. Motivo: ${reason || "Cancelación de servicio en período de prueba de 7 días"}. Solicitamos conciliación de reembolso garantizado de $${feeUSD.toFixed(2)} USD.`
         },
         {
           author: "System Core",
-          text: "Protocolo de Garantía Activado: Etiqueta REEMBOLSO_GARANTIZADO_100_USD asignada. Todos los registros transaccionales, inventario y ventas históricas permanecen intactos en Axis OS."
+          text: `Protocolo de Garantía Activado ($${feeUSD.toFixed(2)} USD). Todos los registros transaccionales, inventario y ventas históricas permanecen intactos en Axis OS.`
         }
       ]
     };
@@ -3151,7 +3372,7 @@ export function KFSProvider({ children }: { children: React.ReactNode }) {
     logAction(
       client.company || clientId,
       "SUBSCRIPTION_CANCELLATION_REQUESTED",
-      `Solicitud de reembolso y cancelación con tag REEMBOLSO_GARANTIZADO_100_USD generada. Preservación total de datos aplicada.`
+      `Solicitud de reembolso y cancelación en garantía ($${feeUSD.toFixed(2)} USD) generada. Preservación total de datos aplicada.`
     );
 
     if (currentUser?.id === clientId) {
@@ -3159,7 +3380,7 @@ export function KFSProvider({ children }: { children: React.ReactNode }) {
     }
 
     syncSingleClient({ ...client, subscription: updatedSubscription });
-    showToast("Solicitud de garantía enviada. Ticket de Reembolso $100 USD generado en KFS Central.", "success");
+    showToast(`Solicitud de garantía enviada. Ticket de Reembolso $${feeUSD.toFixed(2)} USD generado en KFS Central.`, "success");
   };
 
   const blockClient = (clientId: string) => {
@@ -3307,37 +3528,48 @@ export function KFSProvider({ children }: { children: React.ReactNode }) {
       return null;
     }
 
-    const basePriceUSD = product.priceUSD;
+    // Aritmética de alta precisión en centavos enteros (erradica IEEE 754)
+    const toCents = (val: any) => Math.round((Number(val) || 0) * 100);
+    const fromCents = (cents: number) => Number((cents / 100).toFixed(2));
 
-    // Calcular descuento de cupón
-    let couponDiscountUSD = 0;
+    const basePriceCents = toCents(product.priceUSD);
+
+    // Calcular descuento de cupón en centavos
+    let couponDiscountCents = 0;
     let targetCouponId = null;
     if (appliedCouponCode && db.coupons) {
       const c = db.coupons.find((coupon: any) => coupon.code.toUpperCase() === appliedCouponCode.toUpperCase().trim());
       if (c && c.isActive && (!c.maxUses || c.usesCount < c.maxUses) && (c.scope === "global" || c.clientId === product.clientId)) {
         targetCouponId = c.id;
         if (c.discountType === "percentage") {
-          couponDiscountUSD = basePriceUSD * (c.discountValue / 100);
+          couponDiscountCents = Math.round(basePriceCents * (Number(c.discountValue) / 100));
         } else {
-          couponDiscountUSD = Math.min(basePriceUSD, c.discountValue);
+          couponDiscountCents = Math.min(basePriceCents, toCents(c.discountValue));
         }
       }
     }
 
-    const priceAfterCoupon = Math.max(0, basePriceUSD - couponDiscountUSD);
-    const subtotal = priceAfterCoupon;
-    const totalBruto = subtotal;
-
-    const ivaUSD = applyIva ? totalBruto * 0.16 : 0;
+    const priceAfterCouponCents = Math.max(0, basePriceCents - couponDiscountCents);
+    const subtotalCents = priceAfterCouponCents;
+    const ivaCents = applyIva ? Math.round(subtotalCents * 0.16) : 0;
     const isForeign = ['zinli', 'wally_tech', 'airtm', 'ubbi_app', 'cash_usd', 'cash_eur', 'binance', 'nfc_web'].includes(paymentMethod);
-    const igtfUSD = isForeign ? (totalBruto + ivaUSD) * 0.03 : 0;
+    const igtfCents = isForeign ? Math.round((subtotalCents + ivaCents) * 0.03) : 0;
     
-    const discountUSD = kPointsToBurn * 0.001;
-    const totalUSD = Math.max(0, totalBruto + ivaUSD + igtfUSD - discountUSD);
+    // Descuento de puntos: 1,000 pts = $1.00 USD = 100 centavos -> 1 pt = 0.1 centavo
+    const discountCents = Math.round(kPointsToBurn * 0.1);
+    const totalCents = Math.max(0, subtotalCents + ivaCents + igtfCents - discountCents);
+
+    const basePriceUSD = fromCents(basePriceCents);
+    const couponDiscountUSD = fromCents(couponDiscountCents);
+    const priceAfterCouponUSD = fromCents(priceAfterCouponCents);
+    const ivaUSD = fromCents(ivaCents);
+    const igtfUSD = fromCents(igtfCents);
+    const discountUSD = fromCents(discountCents);
+    const totalUSD = fromCents(totalCents);
 
     let promotoraBonusBCV = 0;
     if (currentUser?.role === 'promotora') {
-      promotoraBonusBCV = 32.50 * rates.USD; // Bono inamovible indexado
+      promotoraBonusBCV = 15.00 * rates.USD; // 50% de la Oferta Exclusiva ($30 USD) indexado a BCV
     }
     
     const receiptNumber = `REC-${Date.now().toString().slice(-4)}`;
@@ -3388,7 +3620,41 @@ export function KFSProvider({ children }: { children: React.ReactNode }) {
       }
     }
 
-    let transactionObj: any = null;
+    const isFiscal = Boolean(applyIva);
+    const internalCorrelative = `CTRL-${Date.now().toString().slice(-6)}`;
+    const documentType = isFiscal ? 'FACTURA_FISCAL_PENDIENTE' : 'NOTA_ENTREGA_DIGITAL';
+    const currentClient = (db.clients || []).find((c: any) => c.id === product.clientId);
+    const initialPointsEarned = currentClient?.loyaltyProgramActive ? totalUSD * 0.5 : 0;
+    let pointsEarned = initialPointsEarned;
+    let latestUpdatedProducts: any[] = db.products || [];
+    let transactionObj: any = {
+      id: `tx${Date.now()}`,
+      productId: product.id,
+      amountUSD: totalUSD,
+      subtotalUSD: priceAfterCouponUSD,
+      ivaUSD,
+      igtfUSD,
+      paymentMethod,
+      receiptNumber,
+      kreatekFeeEUR: 0,
+      customerPhone,
+      customerName,
+      customerRif,
+      isFiscal,
+      documentType,
+      controlNumber: internalCorrelative,
+      fiscalSerial: null,
+      fiscalInvoiceNumber: null,
+      kfsPointsEarned: initialPointsEarned,
+      cashback_awarded: 0,
+      vendedorId: currentUser?.role === 'vendedor' ? currentUser.id : null,
+      clientId: product.clientId,
+      timestamp: new Date().toISOString(),
+      exchangeRateBCV: rates.USD,
+      appliedCouponCode: appliedCouponCode || null,
+      couponDiscountUSD: couponDiscountUSD || 0,
+      cartItems: product.cartItems || null
+    };
 
     setDb((prev: any) => {
       const client = (prev.clients || []).find((c: any) => c.id === product.clientId);
@@ -3397,7 +3663,7 @@ export function KFSProvider({ children }: { children: React.ReactNode }) {
         c.id === targetCouponId ? { 
           ...c, 
           usesCount: c.usesCount + 1,
-          revenueUSD: (c.revenueUSD || 0) + priceAfterCoupon
+          revenueUSD: (c.revenueUSD || 0) + priceAfterCouponUSD
         } : c
       );
       
@@ -3417,7 +3683,7 @@ export function KFSProvider({ children }: { children: React.ReactNode }) {
           else if (client.fee_tier === "3%") kfsFeePercentage = 0.03;
           else if (client.fee_tier === "5%") kfsFeePercentage = 0.05;
         } else {
-          if (client?.kfsTier === 'matrix') kfsFeePercentage = 0.05;
+          if (client?.kfsTier === 'full' || client?.kfsTier === 'digital' || client?.kfsTier === 'standard') kfsFeePercentage = 0.05;
           else if (client?.kfsTier === 'monopoly') kfsFeePercentage = 0.10;
           else if (client?.kfsTier?.startsWith('tramo_')) {
             const pct = parseFloat(client.kfsTier.split('_')[2]);
@@ -3431,7 +3697,7 @@ export function KFSProvider({ children }: { children: React.ReactNode }) {
           else if (client.fee_tier === "3%") kfsFeePercentage = 0.03;
           else if (client.fee_tier === "5%") kfsFeePercentage = 0.05;
         } else {
-          if (client?.kfsTier === 'matrix') kfsFeePercentage = 0.05;
+          if (client?.kfsTier === 'full' || client?.kfsTier === 'digital' || client?.kfsTier === 'standard') kfsFeePercentage = 0.05;
           else if (client?.kfsTier === 'monopoly') kfsFeePercentage = 0.10;
           else if (client?.kfsTier?.startsWith('tramo_')) {
             const pct = parseFloat(client.kfsTier.split('_')[2]);
@@ -3441,7 +3707,7 @@ export function KFSProvider({ children }: { children: React.ReactNode }) {
         }
       }
 
-      const kreatekPctFeeUSD = basePriceUSD * kfsFeePercentage; // % de venta bruta
+      const kreatekPctFeeUSD = priceAfterCouponUSD * kfsFeePercentage; // % de venta neta post-cupón
       const posFeeUSD = 0.04;
       const kreatekTotalFeeUSD = kreatekPctFeeUSD + posFeeUSD;
       const kreatekTotalFeeEUR = (kreatekTotalFeeUSD * rates.USD) / rates.EUR;
@@ -3518,8 +3784,8 @@ export function KFSProvider({ children }: { children: React.ReactNode }) {
           const createdAtTime = new Date(customerObj.createdAt || Date.now()).getTime();
           const thirtyDaysAgo = Date.now() - 30 * 24 * 60 * 60 * 1000;
           if (createdAtTime > thirtyDaysAgo) {
-            const rateUSD = rates.USD || 36.45;
-            const rateEUR = rates.EUR || 39.20;
+            const rateUSD = rates.USD || 745.64;
+            const rateEUR = rates.EUR || 805.29;
             const commissionUSD = realUSDSpent * 0.005; // 0.5%
             guardianCommissionEUR = (commissionUSD * rateUSD) / rateEUR;
             guardianPromoterId = customerObj.referred_by_promoter_id;
@@ -3530,7 +3796,7 @@ export function KFSProvider({ children }: { children: React.ReactNode }) {
       const updatedClients = (prev.clients || []).map((c: any) => 
         c.id === product.clientId ? { 
           ...c, 
-          salesUSD: (c.salesUSD || 0) + (paymentMethod === "hybrid" ? realNeeded : basePriceUSD),
+          salesUSD: (c.salesUSD || 0) + (paymentMethod === "hybrid" ? realNeeded : priceAfterCouponUSD),
           kfsFeesOwedUSD: (c.kfsFeesOwedUSD || 0) + kreatekTotalFeeUSD
         } : c
       );
@@ -3600,37 +3866,15 @@ export function KFSProvider({ children }: { children: React.ReactNode }) {
         console.log(`[Ghost Protocol] Detonando captura de datos para tx_id: ${Date.now()}`);
       }
       
-      const pointsEarned = client?.loyaltyProgramActive ? totalUSD * 0.5 : 0;
-      
-      const isFiscal = applyIva;
-      const mockSerial = "PPG" + Math.floor(10000000 + Math.random() * 90000000);
-      const mockInvoice = "0000" + Math.floor(100 + Math.random() * 900);
+      pointsEarned = client?.loyaltyProgramActive ? totalUSD * 0.5 : 0;
+      latestUpdatedProducts = updatedProducts;
 
       transactionObj = {
-        id: `tx${Date.now()}`, 
-        productId: product.id, 
-        amountUSD: totalUSD,
-        subtotalUSD: basePriceUSD,
-        ivaUSD,
-        igtfUSD,
-        paymentMethod,
-        receiptNumber,
+        ...transactionObj,
+        subtotalUSD: priceAfterCouponUSD,
         kreatekFeeEUR: kreatekTotalFeeEUR,
-        customerPhone,
-        customerName,
-        customerRif,
-        isFiscal,
-        fiscalSerial: isFiscal ? mockSerial : null,
-        fiscalInvoiceNumber: isFiscal ? mockInvoice : null,
         kfsPointsEarned: pointsEarned,
-        cashback_awarded: cashbackKP,
-        vendedorId: currentUser?.role === 'vendedor' ? currentUser.id : null,
-        clientId: product.clientId,
-        timestamp: new Date().toISOString(),
-        exchangeRateBCV: rates.USD,
-        appliedCouponCode: appliedCouponCode || null,
-        couponDiscountUSD: couponDiscountUSD || 0,
-        cartItems: product.cartItems || null
+        cashback_awarded: cashbackKP
       };
 
       // Handle CRM and Buyers
@@ -3789,18 +4033,107 @@ export function KFSProvider({ children }: { children: React.ReactNode }) {
           clientId: product.clientId || "kfs-express",
           cashierId: currentUser?.id || "vendedor",
           cashierName: currentUser?.name || "Cajero POS",
-          command: "PRINT_FISCAL_DECOUPLED_FALLBACK",
-          details: `Impresora fiscal fuera de línea o sin papel para venta de $${totalUSD} USD. Asiento contable principal Axis OS procesado con éxito.`
+          command: "PRINT_FISCAL_OFFLINE_RECEIPT",
+          details: `Impresora fiscal física desconectada. Emitida Nota de Entrega Digital con número de control: ${internalCorrelative} por ${totalUSD} USD.`
         };
         setDb((prev: any) => ({
           ...prev,
-          fiscalLogs: [fallbackFiscalLog, ...(prev.fiscalLogs || [])]
+          fiscalLogs: [fallbackFiscalLog, ...(prev.fiscalLogs || [])],
+          transactions: (prev.transactions || []).map((tx: any) => 
+            tx.id === transactionObj.id 
+              ? { ...tx, documentType: 'NOTA_ENTREGA_DIGITAL', controlNumber: internalCorrelative } 
+              : tx
+          )
         }));
       });
     }
     
-    // Write-Through Cache
-    syncSingleTransaction(transactionObj);
+    // Llamada transaccional atómica al RPC process_pos_sale en PostgreSQL
+    const saleRpcPayload = {
+      transaction_id: transactionObj.id,
+      client_id: product.clientId || "kfs-express",
+      vendedor_id: currentUser?.role === 'vendedor' ? currentUser.id : null,
+      customer_phone: customerPhone || null,
+      customer_name: customerName || null,
+      customer_rif: customerRif || null,
+      items: (product.cartItems && Array.isArray(product.cartItems) && product.cartItems.length > 0)
+        ? product.cartItems.map((ci: any) => ({
+            product_id: ci.id,
+            quantity: ci.quantity || 1,
+            name: ci.name,
+            price_cents: toCents(ci.priceUSD || ci.price)
+          }))
+        : [{
+            product_id: product.id,
+            quantity: 1,
+            name: product.name,
+            price_cents: basePriceCents
+          }],
+      payment_method: paymentMethod,
+      payment_reference: receiptNumber,
+      amounts: {
+        subtotal_cents: subtotalCents,
+        iva_cents: ivaCents,
+        igtf_cents: igtfCents,
+        total_usd_cents: totalCents,
+        total_ves_cents: Math.round(totalUSD * (rates.USD || 745.64) * 100),
+        bcv_rate: rates.USD || 745.64
+      },
+      points: {
+        points_to_burn: kPointsToBurn,
+        points_earned: pointsEarned
+      },
+      receipt_number: receiptNumber,
+      is_fiscal: isFiscal,
+      document_type: documentType,
+      control_number: internalCorrelative
+    };
+
+    // Sincronizador de stock desacoplado de emergencia (SOLO para modo offline o fallback)
+    const syncProductsFallback = () => {
+      if (product.cartItems && Array.isArray(product.cartItems)) {
+        product.cartItems.forEach((ci: any) => {
+          const targetP = latestUpdatedProducts.find((p: any) => p.id === ci.id);
+          if (targetP) syncSingleProduct(targetP);
+        });
+      } else {
+        const targetP = latestUpdatedProducts.find((p: any) => p.id === product.id);
+        if (targetP) syncSingleProduct(targetP);
+      }
+    };
+
+    if (isSupabaseConfigured && typeof navigator !== "undefined" && navigator.onLine) {
+      supabase.rpc('process_pos_sale', { p_sale_data: saleRpcPayload })
+        .then(({ data, error }: any) => {
+          if (error) {
+            console.warn("[POS RPC] Notificación RPC (usando fallback relacional directo):", error.message);
+            syncSingleTransaction(transactionObj);
+            syncProductsFallback();
+          } else {
+            console.log("[POS RPC] Venta atómica procesada con éxito en PostgreSQL:", data);
+            // Actualizar stock react local con los valores exactos computados atómicamente por PostgreSQL
+            if (data?.remaining_stocks) {
+              setDb((prev: any) => ({
+                ...prev,
+                products: (prev.products || []).map((p: any) => {
+                  if (data.remaining_stocks[p.id] !== undefined) {
+                    return { ...p, stock: data.remaining_stocks[p.id] };
+                  }
+                  return p;
+                })
+              }));
+            }
+          }
+        })
+        .catch((err: any) => {
+          console.warn("[POS RPC] Error de red en llamada RPC, sincronizando desacoplado:", err);
+          syncSingleTransaction(transactionObj);
+          syncProductsFallback();
+        });
+    } else {
+      syncSingleTransaction(transactionObj);
+      syncProductsFallback();
+    }
     
     return transactionObj;
   };
@@ -4122,7 +4455,7 @@ export function KFSProvider({ children }: { children: React.ReactNode }) {
         systemUSD += (tx.amountUSD || 0);
       });
 
-      const bcvRate = rates?.USD || 36.45;
+      const bcvRate = rates?.USD || 745.64;
       const bsInUSD = bcvRate > 0 ? (auditInput.declaredBs || 0) / bcvRate : 0;
       const declaredTotalUSD = (auditInput.declaredUSD || 0) + bsInUSD + (auditInput.declaredDigitalUSD || 0);
       const diffUSD = declaredTotalUSD - systemUSD;
@@ -4247,7 +4580,7 @@ export function KFSProvider({ children }: { children: React.ReactNode }) {
       const merchant = (db.clients || []).find((c: any) => c.id === pendingOrder.clientId);
       const reconConfig = merchant?.paymentMethods?.reconciliationConfig || {};
       const tolerancePercent = reconConfig.tolerancePercent !== undefined ? (reconConfig.tolerancePercent / 100) : 0.01;
-      const bcvRate = rates?.USD || 36.45;
+      const bcvRate = rates?.USD || 745.64;
       const orderDueBs = (pendingOrder.amountUSD || 0) * bcvRate;
       // Compare transferred Bolívares with live BCV rate using configured tolerance
       const isAmountMatching = amount <= 0 || amount >= orderDueBs * (1 - tolerancePercent);
@@ -4471,6 +4804,23 @@ export function KFSProvider({ children }: { children: React.ReactNode }) {
       } catch (err) {
         console.warn(`[${KFS_BRAND.productAcronym} Supabase Catalog] Error consultando Supabase:`, err);
       }
+    }
+    
+    // 3. Consulta en tiempo real vía Endpoint Inteligente (/api/barcode/[code]) con fallback a Open Food Facts
+    try {
+      const res = await fetch(`/api/barcode/${encodeURIComponent(barcode)}`);
+      if (res.ok) {
+        const json = await res.json();
+        if (json.found && json.product) {
+          console.log(`[${KFS_BRAND.productAcronym} Barcode API] Encontrado vía API:`, json.product);
+          return {
+            ...json.product,
+            source: json.source || "api_resolver"
+          };
+        }
+      }
+    } catch (_) {
+      // Silencioso en modo sin red
     }
     
     return null;
@@ -4901,7 +5251,7 @@ export function KFSProvider({ children }: { children: React.ReactNode }) {
     });
     if (existing) {
       const hashedPass = await hashPassword(riderData.password || "");
-      if (!existing.password || existing.password === riderData.password || existing.password === hashedPass || riderData.password === "000") {
+      if (!existing.password || existing.password === riderData.password || existing.password === hashedPass || (existing.id === DEMO_COMMERCE_ID && riderData.password === "000")) {
         setCurrentUser({ ...existing, role: "rider" });
         setView("rider");
         showToast(`Rider existente detectado. Sesión iniciada: ${existing.name}`, "success");
@@ -5105,13 +5455,69 @@ export function KFSProvider({ children }: { children: React.ReactNode }) {
   };
 
   const confirmDelivery = (txId: string) => {
-    setDb((prev: any) => ({
-      ...prev,
-      transactions: (prev.transactions || []).map((tx: any) =>
-        tx.id === txId ? { ...tx, shippingStatus: "delivered", deliveryStatus: "delivered", deliveredAt: new Date().toISOString() } : tx
-      )
-    }));
-    showToast("\u2705 Entrega confirmada. \u00a1Buen trabajo!", "success");
+    let deliveryFee = 2.0;
+    let targetRiderId = "";
+
+    setDb((prev: any) => {
+      const tx = (prev.transactions || []).find((t: any) => t.id === txId);
+      if (tx) {
+        targetRiderId = tx.assignedRiderId;
+        if (tx.deliveryFeeUSD && Number(tx.deliveryFeeUSD) > 0) {
+          deliveryFee = Number(tx.deliveryFeeUSD);
+        } else {
+          const storePos = getStoreCoords(tx.clientId);
+          const custPos = getCustomerCoords(tx.customerPhone || tx.customerId || "default_customer");
+          deliveryFee = calculateDeliveryFeeUSD(storePos, custPos);
+        }
+      }
+
+      return {
+        ...prev,
+        transactions: (prev.transactions || []).map((t: any) =>
+          t.id === txId
+            ? {
+                ...t,
+                shippingStatus: "delivered",
+                deliveryStatus: "delivered",
+                deliveredAt: new Date().toISOString(),
+                deliveryFeeUSD: deliveryFee
+              }
+            : t
+        ),
+        riders: (prev.riders || []).map((r: any) =>
+          r.id === targetRiderId
+            ? {
+                ...r,
+                walletBalanceUSD: Number(((r.walletBalanceUSD || 0) + deliveryFee).toFixed(2))
+              }
+            : r
+        )
+      };
+    });
+
+    // Persistir entrega y abonar tarifa atómicamente a la billetera del rider en PostgreSQL (sin condición de carrera)
+    if (isSupabaseConfigured && targetRiderId) {
+      supabase
+        .rpc("complete_rider_delivery", {
+          p_tx_id: txId,
+          p_rider_id: targetRiderId,
+          p_fee_usd: deliveryFee
+        })
+        .then(({ data, error }: any) => {
+          if (error) {
+            console.warn("[Rider Delivery RPC Error]:", error.message);
+          } else if (data?.new_wallet_balance !== undefined) {
+            setDb((prev: any) => ({
+              ...prev,
+              riders: (prev.riders || []).map((r: any) =>
+                r.id === targetRiderId ? { ...r, walletBalanceUSD: Number(data.new_wallet_balance) } : r
+              )
+            }));
+          }
+        });
+    }
+
+    showToast(`✅ Entrega confirmada. Tarifa de $${deliveryFee.toFixed(2)} USD abonada a la billetera del Rider.`, "success");
   };
 
   const rateRider = (txId: string, stars: number, comment: string = "") => {
@@ -5382,18 +5788,72 @@ export function KFSProvider({ children }: { children: React.ReactNode }) {
     showToast("Entrega rechazada", "error");
   };
 
-  const loadDemoCommerce = useCallback((targetPersona: "dueño" | "vendedor" | "rider" | "customer" = "dueño") => {
+  const loadDemoCommerce = useCallback((targetPersona: "dueño" | "vendedor" | "rider" | "customer" | "promotora" = "dueño") => {
+    if (typeof window !== "undefined") {
+      try {
+        sessionStorage.setItem("kfs_demo_session", "true");
+      } catch {}
+    }
+
+    let pendingLocalWebOrders: any[] = [];
+    if (typeof window !== "undefined") {
+      try {
+        const rawWeb = localStorage.getItem("kfs_pending_web_orders");
+        if (rawWeb) {
+          const parsedWeb = JSON.parse(rawWeb);
+          if (Array.isArray(parsedWeb)) {
+            pendingLocalWebOrders = parsedWeb.filter((o: any) => o && o.clientId === DEMO_COMMERCE_ID);
+          }
+        }
+      } catch {}
+    }
+
     setDb((prev: any) => {
-      const hasClient = (prev.clients || []).some((c: any) => c.id === DEMO_COMMERCE_ID);
-      if (!hasClient) {
+      const existingDemo = (prev.clients || []).find((c: any) => c.id === DEMO_COMMERCE_ID);
+      const hasCurrentCatalog = existingDemo?.demoCatalogVersion === DEMO_CATALOG_VERSION &&
+        !(prev.products || []).some((p: any) => p.clientId === DEMO_COMMERCE_ID && !p.image);
+      const hasDemoTxs = (prev.transactions || []).some((t: any) => t.clientId === DEMO_COMMERCE_ID);
+
+      if (!existingDemo || !hasCurrentCatalog || !hasDemoTxs) {
+        const otherClients = (prev.clients || []).filter((c: any) => c.id !== DEMO_COMMERCE_ID);
+        const otherProducts = (prev.products || []).filter((p: any) => p.clientId !== DEMO_COMMERCE_ID);
+        const otherVendedores = (prev.vendedores || []).filter((v: any) => v.clientId !== DEMO_COMMERCE_ID);
+        const otherVales = (prev.vales || []).filter((v: any) => v.clientId !== DEMO_COMMERCE_ID);
+        const otherTxs = (prev.transactions || []).filter((t: any) => t.clientId !== DEMO_COMMERCE_ID);
+        const otherOrders = (prev.orders || []).filter((o: any) => o.clientId !== DEMO_COMMERCE_ID);
+        const otherZReports = (prev.zReports || []).filter((z: any) => z.clientId !== DEMO_COMMERCE_ID);
+        const otherAudits = (prev.blindAudits || []).filter((b: any) => b.clientId !== DEMO_COMMERCE_ID);
+        const otherCoupons = (prev.coupons || []).filter((c: any) => c.clientId !== DEMO_COMMERCE_ID);
+        const otherExpenses = (prev.expenses || []).filter((e: any) => e.clientId !== DEMO_COMMERCE_ID);
+        const otherRiders = (prev.riders || []).filter((r: any) => r.id !== "rider-demo-1");
+        const otherCusts = (prev.customers || []).filter((c: any) => !c.id?.startsWith("cust-demo-"));
+
         return {
           ...prev,
-          clients: [...(prev.clients || []), DEMO_COMMERCE_CLIENT],
-          products: [...(prev.products || []), ...DEMO_COMMERCE_PRODUCTS],
-          vendedores: [...(prev.vendedores || []), ...DEMO_COMMERCE_VENDEDORES],
-          riders: [...(prev.riders || []), ...DEMO_COMMERCE_RIDERS],
-          customers: [...(prev.customers || []), ...DEMO_COMMERCE_CUSTOMERS]
+          clients: [...otherClients, DEMO_COMMERCE_CLIENT],
+          products: [...otherProducts, ...DEMO_COMMERCE_PRODUCTS],
+          vendedores: [...otherVendedores, ...DEMO_COMMERCE_VENDEDORES],
+          vales: [...otherVales, ...DEMO_COMMERCE_VALES],
+          transactions: [...otherTxs, ...DEMO_COMMERCE_TRANSACTIONS],
+          orders: [...otherOrders, ...pendingLocalWebOrders, ...DEMO_COMMERCE_ORDERS],
+          zReports: [...otherZReports, DEMO_COMMERCE_ZREPORT],
+          blindAudits: [...otherAudits, DEMO_COMMERCE_BLIND_AUDIT],
+          coupons: [...otherCoupons, ...DEMO_COMMERCE_COUPONS],
+          expenses: [...otherExpenses, ...DEMO_COMMERCE_EXPENSES],
+          riders: [...otherRiders, ...DEMO_COMMERCE_RIDERS],
+          customers: [...otherCusts, ...DEMO_COMMERCE_CUSTOMERS]
         };
+      }
+
+      if (pendingLocalWebOrders.length > 0) {
+        const existingOrderIds = new Set((prev.orders || []).map((o: any) => o.id));
+        const newOnes = pendingLocalWebOrders.filter((o: any) => !existingOrderIds.has(o.id));
+        if (newOnes.length > 0) {
+          return {
+            ...prev,
+            orders: [...newOnes, ...(prev.orders || [])]
+          };
+        }
       }
       return prev;
     });
@@ -5423,10 +5883,38 @@ export function KFSProvider({ children }: { children: React.ReactNode }) {
       setCurrentUser({ ...demoCust, role: "customer", isDemoUser: true });
       setView("customer");
       showToast("📱 Modo Demo Cliente: Billetera y Marketplace activados.", "success");
+    } else if (targetPersona === "promotora") {
+      const demoPromo = {
+        id: "promo-demo-1",
+        name: "Valentina Rivas (Promotora Senior)",
+        email: "promotora@demo.com",
+        phone: "0414-8829104",
+        role: "promotora",
+        status: "active",
+        isDemoUser: true,
+        setups: 14,
+        upgrades_sold: 14,
+        walletBalanceUSD: 210.0,
+        passiveEarningsEUR: 195.0,
+        earningsEUR: 420.0,
+        referralCode: "VALENTINA-KFS",
+      };
+      setDb((prev: any) => {
+        const others = (prev.promotoras || []).filter((p: any) => p.id !== "promo-demo-1");
+        return { ...prev, promotoras: [...others, demoPromo] };
+      });
+      setCurrentUser(demoPromo);
+      setView("promotora");
+      showToast("💼 Modo Demo Promotora: Panel de Afiliaciones y Comisiones activo.", "success");
     }
   }, [db, setCurrentUser, setView, showToast]);
 
   const resetDemoCommerceData = useCallback(() => {
+    if (typeof window !== "undefined") {
+      try {
+        localStorage.removeItem("kfs_pending_web_orders");
+      } catch {}
+    }
     setDb((prev: any) => {
       const otherClients = (prev.clients || []).filter((c: any) => c.id !== DEMO_COMMERCE_ID);
       const otherProducts = (prev.products || []).filter((p: any) => p.clientId !== DEMO_COMMERCE_ID);
@@ -5436,6 +5924,10 @@ export function KFSProvider({ children }: { children: React.ReactNode }) {
       const otherOrders = (prev.orders || []).filter((o: any) => o.clientId !== DEMO_COMMERCE_ID);
       const otherRiders = (prev.riders || []).filter((r: any) => r.id !== "rider-demo-1");
       const otherCusts = (prev.customers || []).filter((c: any) => !c.id?.startsWith("cust-demo-"));
+      const otherZReports = (prev.zReports || []).filter((z: any) => z.clientId !== DEMO_COMMERCE_ID);
+      const otherAudits = (prev.blindAudits || []).filter((b: any) => b.clientId !== DEMO_COMMERCE_ID);
+      const otherCoupons = (prev.coupons || []).filter((c: any) => c.clientId !== DEMO_COMMERCE_ID);
+      const otherExpenses = (prev.expenses || []).filter((e: any) => e.clientId !== DEMO_COMMERCE_ID);
 
       const newDb = {
         ...prev,
@@ -5444,7 +5936,11 @@ export function KFSProvider({ children }: { children: React.ReactNode }) {
         vendedores: [...otherVendedores, ...DEMO_COMMERCE_VENDEDORES],
         vales: [...otherVales, ...DEMO_COMMERCE_VALES],
         transactions: [...otherTxs, ...DEMO_COMMERCE_TRANSACTIONS],
-        orders: [...otherOrders, ...DEMO_COMMERCE_TRANSACTIONS.filter((t: any) => t.shippingStatus)],
+        orders: [...otherOrders, ...DEMO_COMMERCE_ORDERS],
+        zReports: [...otherZReports, DEMO_COMMERCE_ZREPORT],
+        blindAudits: [...otherAudits, DEMO_COMMERCE_BLIND_AUDIT],
+        coupons: [...otherCoupons, ...DEMO_COMMERCE_COUPONS],
+        expenses: [...otherExpenses, ...DEMO_COMMERCE_EXPENSES],
         riders: [...otherRiders, ...DEMO_COMMERCE_RIDERS],
         customers: [...otherCusts, ...DEMO_COMMERCE_CUSTOMERS]
       };
@@ -5454,7 +5950,31 @@ export function KFSProvider({ children }: { children: React.ReactNode }) {
     showToast("🔄 Datos de demostración restaurados a su estado inicial impecable.", "success");
   }, [setDb, showToast]);
 
+  const forceCloudSync = useCallback(async () => {
+    await forceDirectCloudSync(db);
+    if (typeof navigator !== "undefined" && navigator.onLine) {
+      try {
+        const res = await fetch("/api/bcv", { cache: "no-store" });
+        if (res.ok) {
+          const bcv = await res.json();
+          if (bcv && Number(bcv.USD) > 0) {
+            setRates((prev) => ({
+              USD: Number(bcv.USD),
+              EUR: Number(bcv.EUR) || prev.EUR,
+              isWeekend: prev.isWeekend
+            }));
+          }
+        }
+      } catch (e) {
+        console.warn("[forceCloudSync] BCV refresh fallback:", e);
+      }
+    }
+    playSyncChime();
+    showToast("¡Sincronización en la nube completada! Datos y tasas al día.", "success");
+  }, [db, showToast]);
+
   const contextValue = useMemo(() => ({
+    forceCloudSync,
     isClient, isBooting, view, setView, currentUser, setCurrentUser, updateUserAvatar,
     toast, showToast, rates, updateBcvRates, db, setDb, formatUSD, formatEUR,
     handleLogin, logout, registerClient, registerFreeUser, registerCommerceWithOffer, upgradeToPremium, registerPromotora, registerVendedor, approvePromotora, rejectPromotora, settlePromotoraEarnings,

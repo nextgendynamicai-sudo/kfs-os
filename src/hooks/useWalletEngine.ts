@@ -99,8 +99,8 @@ export function useWalletEngine() {
       let updatedPromotoras = prev.promotoras;
 
       if (targetPromoterId && promoterCommissionUSD > 0) {
-        const rateUSD = rates.USD || 36.45;
-        const rateEUR = rates.EUR || 39.20;
+        const rateUSD = rates.USD || 745.64;
+        const rateEUR = rates.EUR || 805.29;
         const commissionEUR = (promoterCommissionUSD * rateUSD) / rateEUR;
 
         updatedPromotoras = (prev.promotoras || []).map((p: any) => {
@@ -122,7 +122,7 @@ export function useWalletEngine() {
         kfsPointsEarned: bonusKP,
         customerPhone: phone,
         timestamp: new Date().toISOString(),
-        exchangeRateBCV: rates.USD || 36.45
+        exchangeRateBCV: rates.USD || 745.64
       };
 
       // Create log

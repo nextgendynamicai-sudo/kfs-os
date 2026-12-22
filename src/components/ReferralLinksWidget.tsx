@@ -13,29 +13,31 @@ export const ReferralLinksWidget = ({ userId, showToast }: { userId: string, sho
   };
 
   const links = [
-    { id: "dueño", label: "Referir Dueño (Comercio)", role: "register", icon: Store, description: "Crea una tienda y únete al ecosistema." },
-    { id: "cliente", label: "Referir Cliente (Customer)", role: "registerCustomer", icon: Users, description: "Afiliar a un cliente consumidor final." },
-    { id: "promotora", label: "Referir Gobernadora", role: "registerPromo", icon: Shield, description: "Invita a un líder de territorio." },
-    { id: "rider", label: "Referir Delivery (Rider)", role: "registerRider", icon: Car, description: `Atrae flotilla para ${KFS_BRAND.productAcronym}.` }
+    { id: "dueño", label: "Referir Comercio ($30 / $20 mes)", role: "register", icon: Store, description: "Afilia un comercio con Oferta Exclusiva y gana 50% recurrente." },
+    { id: "cliente", label: "Referir Cliente (Comprador)", role: "registerCustomer", icon: Users, description: "Afilia a un consumidor final a Axis Points." },
+    { id: "promotora", label: "Referir Promotora Aliada", role: "registerPromo", icon: Shield, description: "Invita a una líder comercial de territorio." },
+    { id: "rider", label: "Referir Delivery (Rider)", role: "registerRider", icon: Car, description: `Expande la flota de despacho ${KFS_BRAND.productAcronym}.` }
   ];
 
   const handleCopy = (role: string) => {
     const url = `${getBaseUrl()}?role=${role}&ref=${userId}#login`;
     navigator.clipboard.writeText(url);
     setCopiedLink(role);
-    showToast(`Enlace para ${role} copiado al portapapeles.`, "success");
+    showToast(`Enlace copiado al portapapeles.`, "success");
     setTimeout(() => setCopiedLink(null), 2000);
   };
 
   return (
-    <div className="bg-[#EEF2F5] shadow-[10px_10px_20px_#d1d9e6,-10px_-10px_20px_#ffffff] border-none rounded-[2rem] p-8 mb-8 animate-fade-in">
+    <div className="bg-white dark:bg-slate-900 border border-slate-200/80 dark:border-white/10 shadow-xl rounded-[2rem] p-6 sm:p-8 mb-8 animate-fade-in transition-colors">
       <div className="flex items-center justify-between mb-6">
         <div>
-          <h2 className="text-2xl font-black text-violet-900 flex items-center gap-3">
-            <Link className="w-8 h-8 text-violet-600" />
-            Red de Referidos
+          <h2 className="text-2xl font-black text-slate-900 dark:text-white flex items-center gap-3">
+            <Link className="w-7 h-7 text-violet-600 dark:text-violet-400" />
+            Red de Referidos Oficiales
           </h2>
-          <p className="text-gray-500 font-bold mt-2">Comparte tus enlaces directos. Cualquier persona que se registre quedará anclada a ti.</p>
+          <p className="text-slate-500 dark:text-slate-400 text-sm font-medium mt-1">
+            Comparte tus enlaces directos. Cualquier comercio o usuario registrado quedará asignado a tu código.
+          </p>
         </div>
       </div>
 
@@ -44,33 +46,35 @@ export const ReferralLinksWidget = ({ userId, showToast }: { userId: string, sho
           const Icon = link.icon;
           const isCopied = copiedLink === link.role;
           return (
-            <div key={link.id} className="bg-white rounded-2xl p-4 border border-gray-100 shadow-sm flex flex-col justify-between hover:border-violet-300 transition-colors group">
+            <div key={link.id} className="bg-slate-50/80 dark:bg-slate-950/60 rounded-2xl p-4 border border-slate-200/80 dark:border-white/10 flex flex-col justify-between hover:border-violet-300 dark:hover:border-violet-500/40 transition-colors group">
               <div className="flex items-start gap-4 mb-4">
-                <div className="w-12 h-12 rounded-xl bg-violet-50 flex items-center justify-center flex-shrink-0 text-violet-600">
-                  <Icon size={24} />
+                <div className="w-12 h-12 rounded-xl bg-violet-100 dark:bg-violet-500/15 flex items-center justify-center flex-shrink-0 text-violet-600 dark:text-violet-300">
+                  <Icon size={22} />
                 </div>
                 <div>
-                  <h4 className="font-bold text-violet-900">{link.label}</h4>
-                  <p className="text-xs text-gray-500 mt-1">{link.description}</p>
+                  <h4 className="font-bold text-sm text-slate-900 dark:text-white">{link.label}</h4>
+                  <p className="text-xs text-slate-500 dark:text-slate-400 mt-0.5">{link.description}</p>
                 </div>
               </div>
-              
-              <button 
+
+              <button
                 onClick={() => handleCopy(link.role)}
-                className={`w-full py-3 rounded-xl font-bold flex items-center justify-center gap-2 cursor-pointer transition-all border-none ${
-                  isCopied 
-                  ? 'bg-green-100 text-green-700' 
-                  : 'bg-[#EEF2F5] text-violet-900 hover:bg-violet-600 hover:text-white'
+                className={`w-full py-3 rounded-xl text-xs font-black flex items-center justify-center gap-2 cursor-pointer transition-all border ${
+                  isCopied
+                    ? 'bg-emerald-50 dark:bg-emerald-500/15 border-emerald-200 dark:border-emerald-500/30 text-emerald-700 dark:text-emerald-300'
+                    : 'bg-white dark:bg-slate-800 border-slate-200 dark:border-white/10 text-violet-700 dark:text-violet-300 hover:bg-violet-600 hover:text-white hover:border-violet-600'
                 }`}
               >
-                {isCopied ? <><CheckCircle size={18} /> Copiado</> : <><Copy size={18} /> Copiar Enlace Directo</>}
+                {isCopied ? <><CheckCircle size={16} /> Enlace Copiado</> : <><Copy size={16} /> Copiar Enlace Directo</>}
               </button>
             </div>
           );
         })}
       </div>
       <div className="mt-4 text-center">
-        <p className="text-xs text-gray-400 font-bold">Nota: Los Vendedores (Cajeros) se registran internamente desde el panel del Dueño de la tienda, por seguridad no poseen enlace público.</p>
+        <p className="text-xs text-slate-400 font-medium">
+          Nota: Los Cajeros/Vendedores se registran internamente desde el panel del Dueño de la tienda para mayor seguridad.
+        </p>
       </div>
     </div>
   );

@@ -96,6 +96,7 @@ export const CoreDashboard = ({ db, setDb, approvePromotora, rejectPromotora, se
   const [viewingCandidateCv, setViewingCandidateCv] = useState<any | null>(null);
   const [viewingKycPhoto, setViewingKycPhoto] = useState<string | null>(null);
   const [viewingProofMedia, setViewingProofMedia] = useState<{ src: string; title: string } | null>(null);
+  const [selectedRidersForDispatch, setSelectedRidersForDispatch] = useState<Record<string, string>>({});
 
   const openMediaViewer = (mediaSrc: string, title: string = "Capture de Pantalla") => {
     if (!mediaSrc) return;
@@ -126,7 +127,19 @@ export const CoreDashboard = ({ db, setDb, approvePromotora, rejectPromotora, se
     setViewingProofMedia({ src: mediaSrc, title });
   };
 
-  const [activeTab, setActiveTab] = useState<string>("panel"); // panel | red | soporte | auditoria
+  const [activeTab, setActiveTab] = useState<string>(() => {
+    if (typeof window !== "undefined") {
+      const params = new URLSearchParams(window.location.search);
+      const qTab = params.get("tab");
+      if (qTab) return qTab;
+      const parts = window.location.pathname.replace(/^\/+|\/+$/g, "").split("/");
+      if ((parts[0] === "arquitecto" || parts[0] === "core") && parts[1]) {
+        if (parts[1] === "db" || parts[1] === "database") return "db_manager";
+        return parts[1];
+      }
+    }
+    return "panel";
+  }); // panel | red | soporte | auditoria | db_manager | vista_dios | multi_tenant
   const [exploreSubTab, setExploreSubTab] = useState<"descubrir" | "actividades">("descubrir");
   const [showCoreNotifDrawer, setShowCoreNotifDrawer] = useState(false);
   const [showLiveDemoPitch, setShowLiveDemoPitch] = useState(false);
@@ -224,18 +237,30 @@ export const CoreDashboard = ({ db, setDb, approvePromotora, rejectPromotora, se
   // ── Customizing state for Arquitecto ──────────────────────────────────────
   const [customizingClient, setCustomizingClient] = useState<any>(null);
 
+  const [coreConfirmModal, setCoreConfirmModal] = useState<{
+    title: string;
+    message: string;
+    confirmLabel: string;
+    onConfirm: () => void;
+  } | null>(null);
+
   // Feature 1: Clear all demo records
   const handleClearDemos = () => {
-    if (confirm('¿Eliminar todos los registros de demo del sistema?')) {
-      setDb((prev: any) => ({
-        ...prev,
-        clients:    prev.clients.filter((c: any)    => !String(c.id).includes('demo')),
-        promotoras: prev.promotoras.filter((p: any) => !String(p.id).includes('demo')),
-        vendedores: prev.vendedores.filter((v: any) => !String(v.id).includes('demo')),
-        customers:  prev.customers.filter((c: any)  => !String(c.id).includes('demo')),
-      }));
-      showToast('✅ Demos eliminados correctamente.', 'success');
-    }
+    setCoreConfirmModal({
+      title: '¿Eliminar registros de demo?',
+      message: 'Se eliminarán únicamente las cuentas de demostración temporales (con ID demo). Los comercios y datos reales permanecerán intactos.',
+      confirmLabel: 'Eliminar Demos',
+      onConfirm: () => {
+        setDb((prev: any) => ({
+          ...prev,
+          clients:    prev.clients.filter((c: any)    => !String(c.id).includes('demo')),
+          promotoras: prev.promotoras.filter((p: any) => !String(p.id).includes('demo')),
+          vendedores: prev.vendedores.filter((v: any) => !String(v.id).includes('demo')),
+          customers:  prev.customers.filter((c: any)  => !String(c.id).includes('demo')),
+        }));
+        showToast('✅ Demos eliminados correctamente.', 'success');
+      }
+    });
   };
 
   // Feature 5: Inject KFS Points to any user
@@ -247,13 +272,18 @@ export const CoreDashboard = ({ db, setDb, approvePromotora, rejectPromotora, se
   const [injectPointsModal, setInjectPointsModal] = useState<{ collection: string; userId: string; userName: string; amount: string } | null>(null);
 
   const clearClientDebt = (clientId: string) => {
-    if(confirm("¿Estás seguro de perdonar/eliminar la deuda de cobranza de este comercio?")) {
-      setDb((prev: any) => ({
-        ...prev,
-        clients: prev.clients.map((c: any) => c.id === clientId ? { ...c, kfsFeesOwedUSD: 0 } : c)
-      }));
-      showToast("Deuda eliminada del registro.", "success");
-    }
+    setCoreConfirmModal({
+      title: '¿Condenar/Eliminar deuda de cobranza?',
+      message: 'El saldo pendiente de comisiones de este comercio quedará en $0.00 USD.',
+      confirmLabel: 'Eliminar Deuda',
+      onConfirm: () => {
+        setDb((prev: any) => ({
+          ...prev,
+          clients: prev.clients.map((c: any) => c.id === clientId ? { ...c, kfsFeesOwedUSD: 0 } : c)
+        }));
+        showToast("Deuda eliminada del registro.", "success");
+      }
+    });
   };
 
   // Assign Promotora State
@@ -545,7 +575,7 @@ export const CoreDashboard = ({ db, setDb, approvePromotora, rejectPromotora, se
                       Centro de Mando Telemétrico KAN CGOS
                     </h3>
                   </div>
-                  <p className="text-xs text-slate-400 font-bold mt-1">Sincronización en tiempo real con Supabase • Tasa Oficial BCV: <strong className="text-emerald-400 font-mono">Bs. {rates?.USD ? rates.USD.toFixed(2) : "36.45"} / USD</strong></p>
+                  <p className="text-xs text-slate-400 font-bold mt-1">Sincronización en tiempo real con Supabase • Tasa Oficial BCV: <strong className="text-emerald-400 font-mono">Bs. {rates?.USD ? rates.USD.toFixed(2) : "745.64"} / USD</strong></p>
                 </div>
 
                 <div className="flex flex-wrap gap-2">
@@ -649,7 +679,7 @@ export const CoreDashboard = ({ db, setDb, approvePromotora, rejectPromotora, se
                             </div>
                             <div className="text-right">
                               <p className="text-xs font-black text-emerald-400">{formatUSD(tx.amountUSD || tx.amount || 0)}</p>
-                              <p className="text-[9px] text-slate-400 font-mono">≈ Bs. {((tx.amountUSD || tx.amount || 0) * (rates?.USD || 36.45)).toFixed(2)}</p>
+                              <p className="text-[10px] text-slate-400 font-mono">≈ Bs. {((tx.amountUSD || tx.amount || 0) * (rates?.USD || 745.64)).toFixed(2)}</p>
                             </div>
                           </div>
                         ))}
@@ -933,22 +963,6 @@ export const CoreDashboard = ({ db, setDb, approvePromotora, rejectPromotora, se
               </button>
             </div>
             <ArchitectRewardsManager />
-          </div>
-        )}
-
-        {activeTab === "db_manager" && (
-          <div className="space-y-6 animate-fade-in">
-            <div className="flex items-center justify-between pb-1">
-              <button
-                type="button"
-                onClick={() => setActiveTab("panel")}
-                className="inline-flex items-center gap-2 px-3.5 py-2 rounded-xl bg-slate-800 hover:bg-slate-700 text-white font-bold text-xs transition-all border border-slate-700 cursor-pointer shadow-sm active:scale-95"
-              >
-                <ChevronLeft size={16} />
-                <span>← Volver al Panel / Explorar</span>
-              </button>
-            </div>
-            <DatabaseManagerWidget />
           </div>
         )}
 
@@ -1376,7 +1390,7 @@ export const CoreDashboard = ({ db, setDb, approvePromotora, rejectPromotora, se
                       
                       {isRefundGuarantee && (
                         <div className="bg-rose-900/30 border border-rose-700/50 p-2.5 rounded-lg text-xs text-rose-200 font-mono">
-                          🛡️ <strong>Cláusula Tercera:</strong> Solicitud de cancelación en primeros 7 días de garantía. Reembolso estipulado de $100 USD. Registros transaccionales del comercio preservados íntegramente.
+                          🛡️ <strong>Cláusula Tercera:</strong> Solicitud de cancelación en primeros 7 días de garantía. Reembolso estipulado de ${client?.business_preset === 'AXIS-ONLY' ? 20 : 30} USD. Registros transaccionales del comercio preservados íntegramente.
                         </div>
                       )}
 
@@ -1414,24 +1428,27 @@ export const CoreDashboard = ({ db, setDb, approvePromotora, rejectPromotora, se
             {/* Suscripciones Pendientes */}
             {(db.clients || []).filter((c: any) => c.subscription?.status === 'pending_verification').length > 0 && (
               <div className="bg-white shadow-xl shadow-violet-200/50 border border-violet-100 rounded-[2rem] p-8 mb-8">
-                <h3 className="text-xl font-black mb-6 text-violet-950 flex items-center gap-2"><CreditCard className="text-emerald-500" /> Suscripciones por Conciliar ($100 USD / Mes)</h3>
+                <h3 className="text-xl font-black mb-6 text-violet-950 flex items-center gap-2"><CreditCard className="text-emerald-500" /> Membresías Mensuales por Conciliar ($30 Todo Incluido / $20 Solo Digital)</h3>
                 <div className="space-y-4">
-                  {(db.clients || []).filter((c: any) => c.subscription?.status === 'pending_verification').map((c: any) => (
+                  {(db.clients || []).filter((c: any) => c.subscription?.status === 'pending_verification').map((c: any) => {
+                    const planFee = c.business_preset === 'AXIS-ONLY' ? 20 : (c.subscription?.monthly_fee_usd && c.subscription.monthly_fee_usd !== 100 && c.subscription.monthly_fee_usd !== 6 ? c.subscription.monthly_fee_usd : 30);
+                    return (
                     <div key={c.id} className="flex flex-col md:flex-row justify-between items-start md:items-center p-5 bg-emerald-50/50 rounded-2xl border border-emerald-100 shadow-sm gap-4">
                       <div>
-                        <div className="flex items-center gap-2">
+                        <div className="flex items-center gap-2 flex-wrap">
                           <h4 className="font-bold text-violet-950">{c.company}</h4>
-                          <span className="text-[10px] font-black px-2 py-0.5 bg-violet-100 text-violet-800 rounded-full font-mono">
-                            Plan: {c.subscription?.plan_type || "contract_b2b_chacao"} (${c.subscription?.monthly_fee_usd || 100} USD/mes)
+                          <span className="text-[11px] font-black px-2.5 py-0.5 bg-violet-100 text-violet-800 rounded-full font-mono">
+                            {c.business_preset === 'AXIS-ONLY' ? 'Plan Solo Digital' : 'Plan Todo Incluido'} (${planFee} USD/mes)
                           </span>
                         </div>
                         <p className="text-sm text-slate-500 font-mono mt-1">Ref Bancaria Enviada: <span className="font-black text-emerald-600">{c.subscription.lastPaymentRef || c.subscription.last_payment_reference}</span></p>
                       </div>
-                      <button onClick={() => approveSubscription(c.id)} className="w-full md:w-auto px-6 py-2 bg-emerald-500 text-white rounded-xl hover:bg-emerald-600 transition-colors cursor-pointer flex items-center justify-center gap-2 font-bold shadow-md shadow-emerald-500/30">
-                        <CheckCircle size={18} /> Conciliar Cuota ($100 USD)
+                      <button onClick={() => approveSubscription(c.id)} className="w-full md:w-auto px-6 py-2.5 bg-emerald-500 text-white rounded-xl hover:bg-emerald-600 transition-colors cursor-pointer flex items-center justify-center gap-2 font-bold shadow-md shadow-emerald-500/30">
+                        <CheckCircle size={18} /> Conciliar Membresía (${planFee} USD)
                       </button>
                     </div>
-                  ))}
+                  );
+                  })}
                 </div>
               </div>
             )}
@@ -2432,24 +2449,36 @@ export const CoreDashboard = ({ db, setDb, approvePromotora, rejectPromotora, se
                         <span className="text-xs text-slate-400 flex items-center gap-1"><MapPin size={12} /> {tx.shippingAddress || 'Dirección de envío no especificada'}</span>
                       </div>
                       
-                      <div className="flex flex-col md:flex-row gap-3 items-center">
+                      <div className="flex flex-col sm:flex-row gap-2 items-center">
                         <select 
                           className="bg-black/40 border border-violet-500/30 text-white text-sm rounded-xl px-4 py-2 focus:outline-none focus:border-violet-500 min-w-[200px]"
+                          value={selectedRidersForDispatch[tx.id] || ""}
                           onChange={(e) => {
-                            if (!e.target.value) return;
-                            if (window.confirm("¿Seguro que deseas asignar y despachar esta orden?")) {
-                                dispatchOrder(tx.id, e.target.value);
-                            } else {
-                                e.target.value = "";
-                            }
+                            const riderId = e.target.value;
+                            setSelectedRidersForDispatch((prev) => ({ ...prev, [tx.id]: riderId }));
                           }}
-                          defaultValue=""
                         >
                           <option value="" disabled>Asignar a Nitro Rider...</option>
                           {(db.riders || []).filter((r: any) => r.status === "approved").map((rider: any) => (
                             <option key={rider.id} value={rider.id}>🚀 {rider.name} ({rider.plate || 'Moto'})</option>
                           ))}
                         </select>
+                        {selectedRidersForDispatch[tx.id] && (
+                          <button
+                            type="button"
+                            onClick={() => {
+                              dispatchOrder(tx.id, selectedRidersForDispatch[tx.id]);
+                              setSelectedRidersForDispatch((prev) => {
+                                const copy = { ...prev };
+                                delete copy[tx.id];
+                                return copy;
+                              });
+                            }}
+                            className="px-3.5 py-2 rounded-xl bg-emerald-600 hover:bg-emerald-500 text-white text-xs font-black cursor-pointer border-none shadow-md transition-colors whitespace-nowrap"
+                          >
+                            ✓ Despachar Orden
+                          </button>
+                        )}
                       </div>
                     </div>
                   ))}
@@ -2465,63 +2494,6 @@ export const CoreDashboard = ({ db, setDb, approvePromotora, rejectPromotora, se
             </div>
             );
           })()}
-
-          {activeTab === "tienda_oficial" && (
-          <div className="space-y-8 flex flex-col animate-fade-in relative">
-              <div className="bg-white shadow-xl shadow-violet-200/50 border border-violet-100 rounded-[2rem] p-8 text-center flex flex-col items-center">
-              <div className="w-24 h-24 bg-gradient-to-tr from-violet-600 to-violet-400 rounded-[2rem] shadow-lg shadow-violet-600/30 flex items-center justify-center mb-6">
-                <Store className="w-12 h-12 text-white" />
-              </div>
-              <h2 className="text-3xl font-black text-violet-950 mb-2">{KFS_BRAND.modules.marketplace} Oficial {KFS_BRAND.productAcronym}</h2>
-              <p className="text-slate-500 font-bold mb-8 max-w-md">
-                Administra el inventario del {KFS_BRAND.modules.marketplace} Global ({KFS_BRAND.modules.marketplace}). Los productos aquí subidos forzarán el consumo de {KFS_BRAND.economy.currency}.
-              </p>
-              
-              <button 
-                onClick={() => {
-                  let oficialStore = db.clients?.find((c: any) => c.id === "kfs-express");
-                  if (!oficialStore) {
-                    oficialStore = {
-                      id: "kfs-express",
-                      company: "Arquitecto Axis Points Reward",
-                      email: "arquitecto@kfs.com",
-                      password: "000",
-                      address: `Soporte Central ${KFS_BRAND.productAcronym}`,
-                      rating: 5.0,
-                      reviewCount: 0,
-                      kfsFeePercentage: 0.01,
-                      fee_tier: "1%",
-                      is_founder: true,
-                      kfsFeesOwedUSD: 0,
-                      isOnboarded: true,
-                      walletBalanceUSD: 0,
-                      salesUSD: 0,
-                      storeSettings: {
-                        bioText: "En esta tienda podrás canjear tus Axis Points. Mira todo lo que tenemos para ti",
-                        themeColor: "#C5A184",
-                        typography: "font-sans",
-                        layoutType: "grid",
-                        profilePicUrl: "https://cdn-icons-png.flaticon.com/512/3063/3063822.png"
-                      }
-                    };
-                    if (setDb) {
-                      setDb((prev: any) => ({
-                        ...prev,
-                        clients: [...(prev.clients || []), oficialStore]
-                      }));
-                    }
-                    showToast("Tienda matriz recreada y accedida con éxito.", "success");
-                  }
-                  impersonateClient(oficialStore);
-                }}
-                className="bg-violet-950 text-white px-8 py-4 rounded-2xl font-black text-lg flex items-center gap-3 hover:bg-black transition-all cursor-pointer shadow-xl hover:-translate-y-1 border-none"
-              >
-                <Database className="w-6 h-6 text-violet-400" />
-                Acceder como Dueño de {KFS_BRAND.modules.marketplace}
-              </button>
-            </div>
-          </div>
-        )}
 
         {activeTab === "sales_landing" && (
           <div className="animate-fade-in relative z-10 pb-20">
@@ -2695,12 +2667,40 @@ export const CoreDashboard = ({ db, setDb, approvePromotora, rejectPromotora, se
                   </h3>
                   <p className="text-sm text-violet-200 mt-1">Gestión de productos oficiales y ofertas exclusivas de KFS OS.</p>
                 </div>
-                <button 
-                  onClick={() => setView("marketplace")}
-                  className="px-6 py-3 rounded-xl bg-gradient-to-r from-pink-500 to-violet-600 text-white font-black text-xs hover:scale-105 transition-all shadow-lg shadow-pink-500/20 border-none cursor-pointer flex items-center gap-2"
-                >
-                  <ShoppingCart size={16} /> Ver Nitro Market en Vivo
-                </button>
+                <div className="flex flex-wrap items-center gap-3">
+                  <button
+                    type="button"
+                    onClick={() => {
+                      let oficialStore = db.clients?.find((c: any) => c.id === "kfs-express");
+                      if (!oficialStore) {
+                        oficialStore = {
+                          ...initialDB.clients[0],
+                          storeSettings: {
+                            ...(initialDB.clients[0].storeSettings || {}),
+                            themeColor: "#7C3AED"
+                          }
+                        };
+                        if (setDb) {
+                          setDb((prev: any) => ({
+                            ...prev,
+                            clients: [...(prev.clients || []), oficialStore]
+                          }));
+                        }
+                        showToast("Tienda matriz recreada y accedida con éxito.", "success");
+                      }
+                      impersonateClient(oficialStore);
+                    }}
+                    className="px-5 py-3 rounded-xl bg-white/10 hover:bg-white/20 text-white font-black text-xs transition-all border border-white/15 cursor-pointer flex items-center gap-2"
+                  >
+                    <Database size={16} className="text-violet-300" /> Acceder como Dueño
+                  </button>
+                  <button 
+                    onClick={() => setView("marketplace")}
+                    className="px-6 py-3 rounded-xl bg-gradient-to-r from-pink-500 to-violet-600 text-white font-black text-xs hover:scale-105 transition-all shadow-lg shadow-pink-500/20 border-none cursor-pointer flex items-center gap-2"
+                  >
+                    <ShoppingCart size={16} /> Ver Nitro Market en Vivo
+                  </button>
+                </div>
               </div>
 
               <div className="grid grid-cols-1 lg:grid-cols-3 gap-8">
@@ -2787,13 +2787,18 @@ export const CoreDashboard = ({ db, setDb, approvePromotora, rejectPromotora, se
 
                         <button 
                           onClick={() => {
-                            if (confirm(`¿Eliminar '${prod.name}' de la Tienda Oficial?`)) {
-                              setDb((prev: any) => ({
-                                ...prev,
-                                products: prev.products.filter((p: any) => p.id !== prod.id)
-                              }));
-                              showToast("Producto eliminado", "success");
-                            }
+                            setCoreConfirmModal({
+                              title: '¿Eliminar producto oficial?',
+                              message: `Se eliminará '${prod.name}' del catálogo global de Nitro Market.`,
+                              confirmLabel: 'Eliminar Producto',
+                              onConfirm: () => {
+                                setDb((prev: any) => ({
+                                  ...prev,
+                                  products: prev.products.filter((p: any) => p.id !== prod.id)
+                                }));
+                                showToast("Producto eliminado", "success");
+                              }
+                            });
                           }}
                           className="p-2 text-red-400 hover:text-red-300 hover:bg-red-950/30 rounded-lg border-none bg-transparent cursor-pointer"
                         >
@@ -2931,10 +2936,10 @@ export const CoreDashboard = ({ db, setDb, approvePromotora, rejectPromotora, se
                         <div key={idx} className="bg-black/40 border border-white/5 p-4 rounded-xl flex justify-between items-center">
                           <div className="space-y-1.5 flex-1 pr-4">
                             <p className="text-xs font-black text-white">{m.name}</p>
-                            <p className="text-[9px] font-mono text-slate-500">Clave: {m.password}</p>
+                            <p className="text-[10px] font-mono text-slate-400">Clave: ••••••</p>
                             <div className="flex flex-wrap gap-1">
                               {(m.permissions || []).map((p: string) => (
-                                <span key={p} className="text-[8px] font-black uppercase tracking-wide px-2 py-0.5 bg-violet-950/50 text-violet-400 rounded-md border border-violet-800/30">
+                                <span key={p} className="text-[10px] font-black uppercase tracking-wide px-2 py-0.5 bg-violet-950/50 text-violet-300 rounded-md border border-violet-800/30">
                                   {p}
                                 </span>
                               ))}
@@ -2943,20 +2948,25 @@ export const CoreDashboard = ({ db, setDb, approvePromotora, rejectPromotora, se
                           
                           <button
                             onClick={() => {
-                              if (confirm(`¿Eliminar al miembro de equipo '${m.name}'?`)) {
-                                setDb((prev: any) => {
-                                  const currentCore = prev.kreatekCore || {};
-                                  const currentTeam = currentCore.team || [];
-                                  return {
-                                    ...prev,
-                                    kreatekCore: {
-                                      ...currentCore,
-                                      team: currentTeam.filter((x: any) => x.name !== m.name)
-                                    }
-                                  };
-                                });
-                                showToast(`Miembro de equipo '${m.name}' eliminado.`, "success");
-                              }
+                              setCoreConfirmModal({
+                                title: '¿Eliminar miembro de equipo?',
+                                message: `Se revocará el acceso administrativo de '${m.name}'.`,
+                                confirmLabel: 'Eliminar Miembro',
+                                onConfirm: () => {
+                                  setDb((prev: any) => {
+                                    const currentCore = prev.kreatekCore || {};
+                                    const currentTeam = currentCore.team || [];
+                                    return {
+                                      ...prev,
+                                      kreatekCore: {
+                                        ...currentCore,
+                                        team: currentTeam.filter((x: any) => x.name !== m.name)
+                                      }
+                                    };
+                                  });
+                                  showToast(`Miembro de equipo '${m.name}' eliminado.`, "success");
+                                }
+                              });
                             }}
                             className="p-2 text-red-400 hover:text-red-600 hover:bg-red-500/10 rounded-lg transition-colors border-none bg-transparent cursor-pointer"
                           >
@@ -3155,7 +3165,7 @@ export const CoreDashboard = ({ db, setDb, approvePromotora, rejectPromotora, se
                 >
                   <option value="all">📢 Todos los Usuarios de la Red</option>
                   <option value="dueño">🏪 Solo Dueños de Comercio</option>
-                  <option value="promotora">🛡️ Solo Gobernadoras / Promotoras</option>
+                  <option value="promotora">🛡️ Solo Promotoras Oficiales</option>
                   <option value="customer">🛒 Solo Clientes Consumidores</option>
                   <option value="rider">🛵 Solo Flotilla de Riders</option>
                 </select>
@@ -3508,6 +3518,41 @@ export const CoreDashboard = ({ db, setDb, approvePromotora, rejectPromotora, se
           onClose={() => setShowBackupModal(false)}
           showToast={showToast}
         />
+      )}
+
+      {/* Modal de Confirmación Seguro (Compatible con Web, PWA y Android APK) */}
+      {coreConfirmModal && (
+        <div className="fixed inset-0 bg-slate-950/80 backdrop-blur-md z-[100000] flex items-center justify-center p-4 animate-fade-in">
+          <div className="bg-slate-900 border border-red-500/40 rounded-3xl w-full max-w-md p-6 sm:p-7 text-white shadow-2xl space-y-5">
+            <div className="space-y-2">
+              <span className="text-[10px] font-black uppercase tracking-widest text-red-400 block">
+                Confirmación de Acción
+              </span>
+              <h3 className="text-lg font-black text-white">{coreConfirmModal.title}</h3>
+              <p className="text-xs text-slate-300 leading-relaxed">{coreConfirmModal.message}</p>
+            </div>
+            <div className="flex gap-3 pt-1">
+              <button
+                type="button"
+                onClick={() => setCoreConfirmModal(null)}
+                className="flex-1 py-3 rounded-xl bg-slate-800 hover:bg-slate-700 text-slate-200 font-bold text-xs border border-white/10 cursor-pointer transition-colors"
+              >
+                Cancelar
+              </button>
+              <button
+                type="button"
+                onClick={() => {
+                  const fn = coreConfirmModal.onConfirm;
+                  setCoreConfirmModal(null);
+                  fn();
+                }}
+                className="flex-1 py-3 rounded-xl bg-red-600 hover:bg-red-500 text-white font-black text-xs border-none shadow-lg shadow-red-600/30 cursor-pointer transition-colors"
+              >
+                {coreConfirmModal.confirmLabel}
+              </button>
+            </div>
+          </div>
+        </div>
       )}
     </div>
   );
