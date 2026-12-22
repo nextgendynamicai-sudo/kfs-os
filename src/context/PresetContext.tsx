@@ -101,8 +101,8 @@ export function PresetProvider({ children }: { children: React.ReactNode }) {
       }
     }
 
-    // 2. Si Supabase está configurado, intentar sincronizar el valor en la nube
-    if (isSupabaseConfigured) {
+    // 2. Si Supabase está configurado y no es la cuenta demo, sincronizar el valor en la nube
+    if (isSupabaseConfigured && merchantId !== "demo-comercio-kfs" && !localClientData?.isDemoUser) {
       const tables = ["kfs_clients", "kfs_merchants", "merchants"];
       let fetchedData = null;
 

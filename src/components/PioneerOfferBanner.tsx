@@ -6,6 +6,10 @@ export const PioneerOfferBanner = () => {
   const [remainingNodes, setRemainingNodes] = useState(50);
 
   useEffect(() => {
+    const isDemoUrl =
+      typeof window !== "undefined" &&
+      new URLSearchParams(window.location.search).get("demo") === "true";
+    if (isDemoUrl) return;
     const fetchActiveNodes = async () => {
       try {
         const { count, error } = await supabase

@@ -877,7 +877,11 @@ export function KFSProvider({ children }: { children: React.ReactNode }) {
     let liveOrdersChannel: any = null;
     let liveGpsChannel: any = null;
 
-    if (isSupabaseConfigured && typeof window !== "undefined") {
+    const isDemoBootUrl =
+      typeof window !== "undefined" &&
+      (new URLSearchParams(window.location.search).get("demo") === "true" || isS25UltraOfflineMode());
+
+    if (isSupabaseConfigured && typeof window !== "undefined" && !isDemoBootUrl) {
       // A. Notificación en Tiempo Real de Pedidos Nitro Market
       liveOrdersChannel = supabase
         .channel("kfs-live-orders")
@@ -1152,7 +1156,11 @@ export function KFSProvider({ children }: { children: React.ReactNode }) {
                           (prevDb.products?.length || 0) > (remote.products?.length || 0) ||
                           (prevDb.riders?.length || 0) > (remote.riders?.length || 0) ||
                           (prevDb.promotoras?.length || 0) > (remote.promotoras?.length || 0);
-                        if (localHasMore && !currentUserRef.current?.isDemoUser) {
+                        const isDemoCtx =
+                          !!currentUserRef.current?.isDemoUser ||
+                          (typeof window !== "undefined" && new URLSearchParams(window.location.search).get("demo") === "true") ||
+                          isS25UltraOfflineMode();
+                        if (localHasMore && !isDemoCtx) {
                           console.log("[Universal Cloud Hub] Cold-start remoto detectado. Auto-curando la nube con datos locales...");
                           forceDirectCloudSync(merged);
                         } else {
@@ -1210,7 +1218,11 @@ export function KFSProvider({ children }: { children: React.ReactNode }) {
                         (prevDb.products?.length || 0) > (remote.products?.length || 0) ||
                         (prevDb.riders?.length || 0) > (remote.riders?.length || 0) ||
                         (prevDb.promotoras?.length || 0) > (remote.promotoras?.length || 0);
-                      if (localHasMore && !currentUserRef.current?.isDemoUser) {
+                      const isDemoPollCtx =
+                        !!currentUserRef.current?.isDemoUser ||
+                        (typeof window !== "undefined" && new URLSearchParams(window.location.search).get("demo") === "true") ||
+                        isS25UltraOfflineMode();
+                      if (localHasMore && !isDemoPollCtx) {
                         forceDirectCloudSync(merged);
                       }
                       if (JSON.stringify(prevDb) !== JSON.stringify(merged)) {
@@ -1553,7 +1565,11 @@ export function KFSProvider({ children }: { children: React.ReactNode }) {
         return;
       }
       
-      if (networkState === "online" && !currentUserRef.current?.isDemoUser) {
+      const isDemoPersistCtx =
+        !!currentUserRef.current?.isDemoUser ||
+        (typeof window !== "undefined" && new URLSearchParams(window.location.search).get("demo") === "true") ||
+        isS25UltraOfflineMode();
+      if (networkState === "online" && !isDemoPersistCtx) {
         forceDirectCloudSync(targetDb);
       }
     };
