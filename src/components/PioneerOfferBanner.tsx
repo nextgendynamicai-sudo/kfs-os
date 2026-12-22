@@ -8,7 +8,8 @@ export const PioneerOfferBanner = () => {
   useEffect(() => {
     const isDemoUrl =
       typeof window !== "undefined" &&
-      new URLSearchParams(window.location.search).get("demo") === "true";
+      (new URLSearchParams(window.location.search).get("demo") === "true" ||
+        sessionStorage.getItem("kfs_demo_session") === "true");
     if (isDemoUrl) return;
     const fetchActiveNodes = async () => {
       try {

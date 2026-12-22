@@ -879,7 +879,9 @@ export function KFSProvider({ children }: { children: React.ReactNode }) {
 
     const isDemoBootUrl =
       typeof window !== "undefined" &&
-      (new URLSearchParams(window.location.search).get("demo") === "true" || isS25UltraOfflineMode());
+      (new URLSearchParams(window.location.search).get("demo") === "true" ||
+        sessionStorage.getItem("kfs_demo_session") === "true" ||
+        isS25UltraOfflineMode());
 
     if (isSupabaseConfigured && typeof window !== "undefined" && !isDemoBootUrl) {
       // A. Notificación en Tiempo Real de Pedidos Nitro Market
@@ -996,7 +998,9 @@ export function KFSProvider({ children }: { children: React.ReactNode }) {
             // Execute Double Ledger Demurrage (AOF + Expirations)
             if (parsed.customers) {
               const isDemoSession =
-                (typeof window !== "undefined" && new URLSearchParams(window.location.search).get("demo") === "true") ||
+                (typeof window !== "undefined" &&
+                  (new URLSearchParams(window.location.search).get("demo") === "true" ||
+                    sessionStorage.getItem("kfs_demo_session") === "true")) ||
                 !!currentUserRef.current?.isDemoUser ||
                 isS25UltraOfflineMode();
               const demurrage = applyDemurrageToCustomers(parsed.customers, isDemoSession);
@@ -1158,7 +1162,9 @@ export function KFSProvider({ children }: { children: React.ReactNode }) {
                           (prevDb.promotoras?.length || 0) > (remote.promotoras?.length || 0);
                         const isDemoCtx =
                           !!currentUserRef.current?.isDemoUser ||
-                          (typeof window !== "undefined" && new URLSearchParams(window.location.search).get("demo") === "true") ||
+                          (typeof window !== "undefined" &&
+                            (new URLSearchParams(window.location.search).get("demo") === "true" ||
+                              sessionStorage.getItem("kfs_demo_session") === "true")) ||
                           isS25UltraOfflineMode();
                         if (localHasMore && !isDemoCtx) {
                           console.log("[Universal Cloud Hub] Cold-start remoto detectado. Auto-curando la nube con datos locales...");
@@ -1220,7 +1226,9 @@ export function KFSProvider({ children }: { children: React.ReactNode }) {
                         (prevDb.promotoras?.length || 0) > (remote.promotoras?.length || 0);
                       const isDemoPollCtx =
                         !!currentUserRef.current?.isDemoUser ||
-                        (typeof window !== "undefined" && new URLSearchParams(window.location.search).get("demo") === "true") ||
+                        (typeof window !== "undefined" &&
+                          (new URLSearchParams(window.location.search).get("demo") === "true" ||
+                            sessionStorage.getItem("kfs_demo_session") === "true")) ||
                         isS25UltraOfflineMode();
                       if (localHasMore && !isDemoPollCtx) {
                         forceDirectCloudSync(merged);
@@ -1264,7 +1272,9 @@ export function KFSProvider({ children }: { children: React.ReactNode }) {
 
           hydrateUniversalCloud().finally(() => {
             const isDemoSessionNow =
-              (typeof window !== "undefined" && new URLSearchParams(window.location.search).get("demo") === "true") ||
+              (typeof window !== "undefined" &&
+                (new URLSearchParams(window.location.search).get("demo") === "true" ||
+                  sessionStorage.getItem("kfs_demo_session") === "true")) ||
               !!currentUserRef.current?.isDemoUser ||
               isS25UltraOfflineMode();
             if (isSupabaseConfigured && navigator.onLine && !isDemoSessionNow) {
@@ -1567,7 +1577,9 @@ export function KFSProvider({ children }: { children: React.ReactNode }) {
       
       const isDemoPersistCtx =
         !!currentUserRef.current?.isDemoUser ||
-        (typeof window !== "undefined" && new URLSearchParams(window.location.search).get("demo") === "true") ||
+        (typeof window !== "undefined" &&
+          (new URLSearchParams(window.location.search).get("demo") === "true" ||
+            sessionStorage.getItem("kfs_demo_session") === "true")) ||
         isS25UltraOfflineMode();
       if (networkState === "online" && !isDemoPersistCtx) {
         forceDirectCloudSync(targetDb);
