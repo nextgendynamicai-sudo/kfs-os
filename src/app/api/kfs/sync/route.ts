@@ -275,7 +275,7 @@ export async function GET(request: Request) {
     posTerminals: (db.posTerminals || []).filter((pt: any) => pt.clientId === clientId),
     vales: (db.vales || []).filter((v: any) => v.clientId === clientId),
     expenses: (db.expenses || []).filter((e: any) => e.clientId === clientId),
-    vendedores: (db.vendedores || []).filter((v: any) => v.clientId === clientId),
+    vendedores: (db.vendedores || []).filter((v: any) => v.clientId === clientId).map(sanitizeClientForTenant),
     zReports: (db.zReports || []).filter((z: any) => z.clientId === clientId || z.client_id === clientId),
     blindAudits: (db.blindAudits || []).filter((b: any) => b.clientId === clientId),
     fiscalLogs: (db.fiscalLogs || []).filter((f: any) => f.clientId === clientId),
