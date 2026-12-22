@@ -133,7 +133,7 @@ export function SelfCheckoutKioskView({ onExitKiosk }: { onExitKiosk: () => void
       );
 
       setCompletedTransaction({
-        receiptNumber: result?.receiptNumber || `KIOSK-${Math.floor(100000 + Math.random() * 900000)}`,
+        receiptNumber: result?.receiptNumber || `KIOSK-${Date.now().toString().slice(-6)}`,
         subtotalUSD,
         totalBs,
         timestamp: new Date().toLocaleTimeString(),
