@@ -1721,20 +1721,25 @@ export function KFSProvider({ children }: { children: React.ReactNode }) {
         return true;
       }
       
-      const teamMember = db.kreatekCore?.team?.find(
-        (m: any) => m.name.toLowerCase() === safeEmail && m.password === safePass
+      const teamCandidate = db.kreatekCore?.team?.find(
+        (m: any) => m.name.toLowerCase() === safeEmail
       );
-      if (teamMember) {
-        setCurrentUser({
-          role: "core",
-          name: teamMember.name,
-          isTeamMember: true,
-          permissions: teamMember.permissions || [],
-          avatar: ""
-        });
-        setView("core");
-        showToast(`Acceso de Equipo Concedido: ${teamMember.name}`);
-        return true;
+      if (teamCandidate) {
+        const hashedTeamPass = teamCandidate.password && teamCandidate.password !== safePass
+          ? await hashPassword(safePass)
+          : "";
+        if (teamCandidate.password === safePass || (hashedTeamPass && teamCandidate.password === hashedTeamPass)) {
+          setCurrentUser({
+            role: "core",
+            name: teamCandidate.name,
+            isTeamMember: true,
+            permissions: teamCandidate.permissions || [],
+            avatar: ""
+          });
+          setView("core");
+          showToast(`Acceso de Equipo Concedido: ${teamCandidate.name}`);
+          return true;
+        }
       }
       
       if (role === "core") {

@@ -151,17 +151,17 @@ export const initialDB = {
     team: [
       {
         name: "Ivory21",
-        password: "Ivory21",
+        password: "d696052826b7b21b6ace8513cfb732c1014635538d68412d2198216fcb1a14a5",
         permissions: ["panel", "soporte", "kyc", "vista_dios", "db_manager", "tienda_oficial", "red", "auditoria", "nodos", "axis_nitro_pos", "equipo"]
       },
       {
         name: "gaby21",
-        password: "gaby21",
+        password: "a8600cb760eb6ce03380f7e160bdbc0299524cdec9fd807b699dc95f376eec10",
         permissions: ["red", "auditoria", "nodos", "axis_nitro_pos", "db_manager", "soporte"]
       },
       {
         name: "valle21.",
-        password: "valle21.",
+        password: "5be6e1514cff03f863a8520bf90860574419b5ccf8c650bef9b2b86b14172432",
         permissions: ["axis_nitro_pos", "nodos", "db_manager", "red", "soporte", "auditoria"]
       }
     ]
