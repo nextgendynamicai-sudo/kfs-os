@@ -61,20 +61,22 @@ export const OnboardingWizard = ({ currentUser, finishOnboarding }: any) => {
 
         {step === 1 && (
           <div className="space-y-4 animate-slide-up">
-            <h3 className="text-xl font-bold">1. Cumplimiento Legal (KYC)</h3>
-            <p className="text-sm text-gray-400">Por normativas internacionales anti-lavado de dinero (AML), debes adjuntar una foto de tu RIF o Documento de Identidad Fiscal.</p>
+            <h3 className="text-xl font-bold">1. Identificación Fiscal (Opcional Ahora)</h3>
+            <p className="text-sm text-gray-300">Si tienes a mano una foto de tu RIF o cédula comercial puedes adjuntarla ahora, o avanzar directo y subirla más tarde desde Configuración.</p>
             <label className="border-2 border-dashed border-violet-600/50 rounded-xl p-6 flex flex-col items-center justify-center cursor-pointer hover:bg-white/5 transition-colors">
               <input type="file" accept="image/*" className="hidden" onChange={handleKycUpload} />
               {kycDoc ? (
                 <div className="text-green-400 font-bold flex items-center gap-2"><CheckCircle size={20} /> Documento Cargado</div>
               ) : (
-                <div className="text-center text-gray-400">
-                  <Camera size={32} className="mx-auto mb-2 opacity-50" />
-                  <span className="text-xs font-bold uppercase tracking-widest">Subir Foto KYC</span>
+                <div className="text-center text-gray-300">
+                  <Camera size={32} className="mx-auto mb-2 opacity-60" />
+                  <span className="text-xs font-bold uppercase tracking-widest">Subir Foto de RIF (Opcional)</span>
                 </div>
               )}
             </label>
-            <button disabled={!kycDoc} onClick={() => setStep(2)} className="w-full bg-violet-600 text-white py-4 rounded-xl font-black mt-6 shadow-lg shadow-violet-600/20 hover:scale-[1.02] disabled:opacity-50 transition-transform cursor-pointer">Siguiente Paso →</button>
+            <button onClick={() => setStep(2)} className="w-full bg-violet-600 text-white py-4 rounded-xl font-black mt-6 shadow-lg shadow-violet-600/20 hover:scale-[1.02] transition-transform cursor-pointer border-none">
+              {kycDoc ? "Siguiente Paso →" : "Continuar y Configurar Después →"}
+            </button>
           </div>
         )}
 

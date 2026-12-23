@@ -199,17 +199,7 @@ export const CustomerDashboard = ({ db, currentUser, logout, setView }: any) => 
       return;
     }
 
-    const isPaid = currentCandidate?.registrationPaymentStatus === "approved";
-    let nextStatus = currentCandidate?.registrationPaymentStatus || "unpaid";
-    
-    // Check for $1 USD if not paid
-    if (!isPaid) {
-      if (!regRefNum || !regScreenshot) {
-        showToast("Debes subir tu comprobante de Pago Móvil de $1.00 USD para activar tu perfil.", "error");
-        return;
-      }
-      nextStatus = "pending_approval";
-    }
+    const nextStatus = "approved";
 
     registerCandidate({
       id: currentCandidate?.id || `cand_${Date.now()}`,
@@ -241,7 +231,7 @@ export const CustomerDashboard = ({ db, currentUser, logout, setView }: any) => 
         <div className="flex flex-wrap justify-between items-center gap-2.5 mb-6">
           <div className="flex items-center gap-2 min-w-0">
             <span className="bg-white/20 p-2 rounded-xl text-white shrink-0"><UserCheck size={20} /></span>
-            <h1 className="font-black text-lg sm:text-xl tracking-tight truncate">{KFS_BRAND.productAcronym} Customer</h1>
+            <h1 className="font-black text-lg sm:text-xl tracking-tight truncate">Axis Nitro · Mi Monedero</h1>
           </div>
           <div className="flex items-center gap-1.5 sm:gap-2 shrink-0">
               <button 
@@ -275,8 +265,6 @@ export const CustomerDashboard = ({ db, currentUser, logout, setView }: any) => 
 
       {/* Main Content Area */}
       <div className="max-w-4xl mx-auto px-4 -mt-6 relative z-20 space-y-6 animate-fade-in">
-        <OracleInsightCard role="customer" data={{ walletBalance: currentUser.walletUSD || 0 }} />
-
         {subTab === "profile" ? (
           <>
             {/* Universal Wallet Widget */}
@@ -614,24 +602,8 @@ export const CustomerDashboard = ({ db, currentUser, logout, setView }: any) => 
               </div>
             )}
 
-            {currentCandidate?.registrationPaymentStatus === "pending_approval" ? (
-              <div className="bg-white border border-yellow-200 rounded-[2rem] p-8 shadow-xl shadow-yellow-200/30 text-center space-y-6 max-w-2xl mx-auto animate-fade-in">
-                <div className="w-20 h-20 bg-yellow-50 rounded-full border border-yellow-300 flex items-center justify-center mx-auto shadow-sm">
-                  <Clock size={36} className="text-yellow-500 animate-pulse" />
-                </div>
-                <div className="space-y-2">
-                  <h3 className="text-xl font-black text-violet-950">Postulación en Espera de Verificación</h3>
-                  <p className="text-sm text-slate-600 leading-relaxed">
-                    Hemos recibido tu postulación laboral y tu reporte de pago de **$1.00 USD**. Nuestro equipo de soporte técnico de {KFS_BRAND.productAcronym} OS está verificando la transferencia y auditando tu CV.
-                  </p>
-                  <p className="text-xs text-violet-700 font-mono mt-1">
-                    Referencia de pago de activación: <span className="font-bold">{currentCandidate.registrationPaymentRef}</span>
-                  </p>
-                </div>
-                <div className="pt-2 border-t border-violet-100 text-xs text-slate-500">
-                  Tu perfil se activará en la bolsa de trabajo tan pronto como el pago sea conciliado.
-                </div>
-              </div>
+            {false ? (
+              <div />
             ) : (
               /* Jobs Tab Form Container */
               <div className="bg-white border border-violet-100 rounded-[2rem] p-6 md:p-8 shadow-xl shadow-violet-200/50 space-y-6">
@@ -895,70 +867,10 @@ export const CustomerDashboard = ({ db, currentUser, logout, setView }: any) => 
                     </div>
                   </div>
 
-                  {currentCandidate?.registrationPaymentStatus !== "approved" && (
-                    <div className="bg-violet-50 border border-violet-100 p-6 rounded-[2rem] space-y-4 shadow-sm">
-                      <h4 className="text-sm font-black text-violet-700 uppercase tracking-wider border-b border-violet-200 pb-2">
-                        Pago de Activación de Perfil ($1.00 USD)
-                      </h4>
-                      <p className="text-xs text-slate-600 leading-relaxed">
-                        Para activar tu perfil en la Bolsa de Trabajo de {KFS_BRAND.productAcronym} OS y ser visible ante dueños de locales, debes realizar un pago único de <strong className="text-violet-900">$1.00 USD</strong>.
-                      </p>
-
-                      <div className="bg-white border border-violet-200 p-4 rounded-xl space-y-2 font-mono text-xs text-slate-600">
-                        <p><strong className="text-violet-700">Banco:</strong> Banco Nacional de Crédito (BNC)</p>
-                        <p><strong className="text-violet-700">Teléfono:</strong> 0414-0000000</p>
-                        <p><strong className="text-violet-700">Cédula:</strong> V-25.218.648</p>
-                      </div>
-
-                      <div className="space-y-4">
-                        <div>
-                          <label className="text-xs font-bold text-violet-700 uppercase tracking-wider block mb-1">Referencia de Pago Móvil</label>
-                          <input
-                            type="text"
-                            placeholder="Ej: 12345678"
-                            value={regRefNum}
-                            onChange={(e) => setRegRefNum(e.target.value)}
-                            className="w-full bg-white border border-violet-200 rounded-xl px-4 py-3 text-violet-950 focus:outline-none focus:border-violet-400 focus:ring-1 focus:ring-violet-400 transition-colors"
-                          />
-                        </div>
-                        <div>
-                          <label className="text-xs font-bold text-violet-700 uppercase tracking-wider block mb-1">Comprobante de Pago</label>
-                          {regScreenshot ? (
-                            <div className="relative group rounded-xl overflow-hidden border border-violet-200 aspect-video">
-                              <img src={regScreenshot} alt="Comprobante" className="w-full h-full object-cover" />
-                              <div className="absolute inset-0 bg-black/60 flex items-center justify-center opacity-0 group-hover:opacity-100 transition-opacity">
-                                <button type="button" onClick={() => setRegScreenshot("")} className="bg-rose-500 hover:bg-rose-600 text-white text-xs font-black py-2 px-4 rounded-lg cursor-pointer">Borrar Imagen</button>
-                              </div>
-                            </div>
-                          ) : (
-                            <label className="border-2 border-dashed border-violet-200 hover:border-violet-400 rounded-xl flex flex-col items-center justify-center py-8 cursor-pointer transition-colors bg-white">
-                              <Camera size={24} className="text-violet-400 mb-2" />
-                              <span className="text-sm font-bold text-violet-700">Subir Captura</span>
-                              <span className="text-[10px] text-slate-500 mt-1">PNG, JPG (Máx. 5MB)</span>
-                              <input type="file" accept="image/*" className="hidden" onChange={async (e) => {
-                                const file = e.target.files?.[0];
-                                if (file) {
-                                  try {
-                                    const { compressImage } = await import('../../lib/utils');
-                                    const base64 = await compressImage(file, 800, 0.7);
-                                    setRegScreenshot(base64 as string);
-                                  } catch (error) {
-                                    console.error(error);
-                                  }
-                                }
-                              }} />
-                            </label>
-                          )}
-                        </div>
-                      </div>
-
-                      {currentCandidate?.registrationPaymentStatus === "rejected" && (
-                        <div className="bg-red-50 border border-red-200 text-red-600 p-3 rounded-xl text-xs font-bold animate-pulse">
-                          ⚠️ Tu perfil fue RECHAZADO por el administrador. Modifica tus datos y vuelve a intentarlo.
-                        </div>
-                      )}
-                    </div>
-                  )}
+                  <div className="bg-emerald-50 border border-emerald-200 p-4 rounded-2xl text-xs text-emerald-900 font-bold flex items-center gap-2">
+                    <CheckCircle size={16} className="text-emerald-600 shrink-0" />
+                    <span>Postulación 100% gratuita para candidatos en comercios aliados de Axis Nitro.</span>
+                  </div>
 
                   <div className="flex flex-col sm:flex-row justify-between items-center bg-violet-50 border border-violet-100 p-5 rounded-2xl gap-4">
                     <div>

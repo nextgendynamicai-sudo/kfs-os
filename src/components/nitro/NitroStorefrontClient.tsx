@@ -2,6 +2,7 @@
 
 import React, { useState, useEffect } from "react";
 import { supabase } from "../../context/supabase";
+import { DEMO_INDUSTRY_PRESETS, DemoIndustryKey } from "../../config/demoIndustryPresets";
 
 interface Product {
   id: string;
@@ -39,7 +40,8 @@ export default function NitroStorefrontClient({
   themeColor = "#7C3AED",
   paymentMethods,
 }: NitroStorefrontClientProps) {
-  const [products] = useState<Product[]>(initialProducts);
+  const [products, setProducts] = useState<Product[]>(initialProducts);
+  const [activeStoreName, setActiveStoreName] = useState<string>(storeName);
   const [failedImages, setFailedImages] = useState<Record<string, boolean>>({});
   const [searchTerm, setSearchTerm] = useState("");
   const [selectedCategory, setSelectedCategory] = useState("Todos");
@@ -51,17 +53,72 @@ export default function NitroStorefrontClient({
   const [isCheckoutOpen, setIsCheckoutOpen] = useState(false);
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [orderSuccess, setOrderSuccess] = useState<any | null>(null);
+  const [copiedKey, setCopiedKey] = useState<string | null>(null);
 
   // Formulario de Checkout
+  const [deliveryType, setDeliveryType] = useState<"delivery" | "pickup">("delivery");
   const [formData, setFormData] = useState({
     name: "",
     rif: "",
     phone: "",
     address: "",
-    paymentMethod: "pago_movil", // pago_movil, zelle, efectivo
+    paymentMethod: "pago_movil", // pago_movil, zelle, zinli, binance, efectivo
     paymentReference: "",
     notes: "",
   });
+
+  const copyText = (val: string, key: string) => {
+    if (typeof navigator !== "undefined" && navigator.clipboard) {
+      navigator.clipboard.writeText(val).catch(() => {});
+    }
+    setCopiedKey(key);
+    setTimeout(() => setCopiedKey(null), 1800);
+  };
+
+  // Sincronización de Rubro Demo en vivo para la vitrina de demostración
+  useEffect(() => {
+    const isDemoStoreSlug =
+      clientId === "demo-comercio-kfs" ||
+      slug === "bodegon-market-caracas" ||
+      slug === "bodegon-gourmet-caracas" ||
+      slug === "demo";
+    if (!isDemoStoreSlug || typeof window === "undefined") return;
+
+    const applyIndustry = (indKey: DemoIndustryKey) => {
+      const preset = DEMO_INDUSTRY_PRESETS[indKey];
+      if (!preset) return;
+      setActiveStoreName(preset.company);
+      setSelectedCategory("Todos");
+      setCart([]);
+      setProducts(
+        preset.products.map((p: any) => ({
+          id: p.id,
+          name: p.name,
+          price: p.priceUSD || p.price || 0,
+          description: p.description || "",
+          image_url: p.image || p.imgUrl || "",
+          category: p.category || "General",
+          stock: p.stock,
+        }))
+      );
+    };
+
+    try {
+      const saved = localStorage.getItem("kfs_demo_industry") as DemoIndustryKey | null;
+      if (saved && DEMO_INDUSTRY_PRESETS[saved]) {
+        applyIndustry(saved);
+      }
+    } catch {}
+
+    const onIndustryChange = (ev: any) => {
+      const nextKey = ev?.detail as DemoIndustryKey;
+      if (nextKey && DEMO_INDUSTRY_PRESETS[nextKey]) {
+        applyIndustry(nextKey);
+      }
+    };
+    window.addEventListener("kfs-demo-industry-changed", onIndustryChange);
+    return () => window.removeEventListener("kfs-demo-industry-changed", onIndustryChange);
+  }, [clientId, slug]);
 
   const [coords, setCoords] = useState<{ lat: number; lng: number } | null>(null);
   const [isLocating, setIsLocating] = useState(false);
@@ -147,15 +204,7 @@ export default function NitroStorefrontClient({
         const lng = Number(position.coords.longitude.toFixed(6));
         setCoords({ lat, lng });
         setIsLocating(false);
-        setGpsStatus(`📍 GPS fijado: (${lat}, ${lng})`);
-        if (!formData.address.includes("GPS:")) {
-          setFormData((prev) => ({
-            ...prev,
-            address: prev.address
-              ? `${prev.address} [GPS: ${lat}, ${lng}]`
-              : `Ubicación GPS: ${lat}, ${lng}`,
-          }));
-        }
+        setGpsStatus("✓ Ubicación GPS adjuntada para el repartidor");
       },
       (error) => {
         setIsLocating(false);
@@ -170,8 +219,19 @@ export default function NitroStorefrontClient({
     e.preventDefault();
     setFormNotice(null);
 
-    if (!formData.name.trim() || !formData.phone.trim() || !formData.address.trim()) {
-      setFormNotice({ type: "error", text: "Por favor completa los campos requeridos: Nombre, Teléfono y Dirección." });
+    const resolvedAddress =
+      deliveryType === "pickup"
+        ? "Retiro en Tienda (Pick-up)"
+        : formData.address.trim() || (coords ? "Ubicación GPS adjuntada" : "");
+
+    if (!formData.name.trim() || !formData.phone.trim() || !resolvedAddress) {
+      setFormNotice({
+        type: "error",
+        text:
+          deliveryType === "pickup"
+            ? "Por favor completa tu Nombre y Teléfono."
+            : "Por favor completa Nombre, Teléfono y tu Dirección (o adjunta tu ubicación GPS).",
+      });
       return;
     }
 
@@ -221,10 +281,11 @@ export default function NitroStorefrontClient({
           totalCents: totalCents,
           subtotalCents: subtotalCents,
           bcvRate: bcvRate,
-          shippingAddress: formData.address,
-          shippingCoords: coords,
+          deliveryType: deliveryType,
+          shippingAddress: resolvedAddress,
+          shippingCoords: deliveryType === "delivery" ? coords : null,
           notes: formData.notes,
-          storeName: storeName,
+          storeName: activeStoreName,
           slug: slug,
           created_via: "nitro_market_checkout",
         },
@@ -243,7 +304,7 @@ export default function NitroStorefrontClient({
           const existingArr = existingRaw ? JSON.parse(existingRaw) : [];
           const normalizedLocalOrder = {
             ...orderPayload,
-            shippingAddress: formData.address,
+            shippingAddress: resolvedAddress,
             items: orderPayload.raw_data.items,
           };
           const nextArr = [normalizedLocalOrder, ...(Array.isArray(existingArr) ? existingArr : [])];
@@ -297,18 +358,21 @@ export default function NitroStorefrontClient({
         .join("\n");
 
       const paymentMethodNames: { [key: string]: string } = {
-        pago_movil: "Pago Móvil",
+        pago_movil: "Pago Móvil BCV",
         zelle: "Zelle",
-        efectivo: "Efectivo en Entrega",
+        zinli: "Zinli",
+        binance: "Binance Pay",
+        efectivo: deliveryType === "pickup" ? "Efectivo en Tienda" : "Efectivo en Entrega",
       };
 
-      const waMessage = `🛍️ *NUEVO PEDIDO - ${storeName.toUpperCase()}*
+      const waMessage = `🛍️ *NUEVO PEDIDO - ${activeStoreName.toUpperCase()}*
 ━━━━━━━━━━━━━━━━━━━━
 📦 *Pedido:* #${orderId.slice(-6).toUpperCase()}
+🚚 *Modalidad:* ${deliveryType === "pickup" ? "Retiro en Tienda (Pick-up)" : "Delivery a Domicilio"}
 👤 *Cliente:* ${formData.name} ${formData.rif ? `(${formData.rif})` : ""}
 📱 *Teléfono:* ${formData.phone}
-📍 *Entrega:* ${formData.address}
-${coords ? `🧭 *GPS:* https://www.google.com/maps?q=${coords.lat},${coords.lng}\n` : ""}
+📍 *Entrega:* ${resolvedAddress}
+${deliveryType === "delivery" && coords ? `🧭 *Mapa GPS:* https://www.google.com/maps?q=${coords.lat},${coords.lng}\n` : ""}
 🛒 *PRODUCTOS:*
 ${itemsListText}
 
@@ -709,61 +773,119 @@ _Enviado desde la vitrina digital Axis Nitro Market_`;
                 />
               </div>
 
-              {/* Dirección de Entrega y Botón GPS */}
+              {/* Modalidad: Delivery vs Retiro en Tienda (Pick-up) */}
               <div>
-                <div className="flex items-center justify-between mb-1">
-                  <label className="text-[11px] font-bold text-slate-300 uppercase tracking-wider">
-                    Dirección de Entrega *
-                  </label>
+                <label className="block text-[11px] font-bold text-slate-300 uppercase tracking-wider mb-1.5">
+                  ¿Cómo deseas recibir tu pedido?
+                </label>
+                <div className="grid grid-cols-2 gap-2">
                   <button
                     type="button"
-                    onClick={handleGetLocation}
-                    disabled={isLocating}
-                    className="text-[10px] font-bold text-violet-300 hover:text-white flex items-center gap-1 bg-violet-500/15 px-2.5 py-1 rounded-lg border border-violet-500/30 cursor-pointer"
+                    onClick={() => setDeliveryType("delivery")}
+                    className={`p-2.5 rounded-xl border text-xs font-black flex items-center justify-center gap-1.5 cursor-pointer transition-all ${
+                      deliveryType === "delivery"
+                        ? "bg-violet-600 border-violet-400 text-white shadow-md"
+                        : "bg-slate-950 border-white/10 text-slate-300 hover:border-violet-500/40"
+                    }`}
                   >
-                    <span>{isLocating ? "⏳" : "📍"}</span>
-                    {isLocating ? "Localizando..." : "Usar mi ubicación GPS actual"}
+                    <span>🛵</span>
+                    <span>Delivery</span>
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => setDeliveryType("pickup")}
+                    className={`p-2.5 rounded-xl border text-xs font-black flex items-center justify-center gap-1.5 cursor-pointer transition-all ${
+                      deliveryType === "pickup"
+                        ? "bg-emerald-600 border-emerald-400 text-white shadow-md"
+                        : "bg-slate-950 border-white/10 text-slate-300 hover:border-emerald-500/40"
+                    }`}
+                  >
+                    <span>🏪</span>
+                    <span>Retiro en Tienda</span>
                   </button>
                 </div>
-                <textarea
-                  required
-                  rows={2}
-                  value={formData.address}
-                  onChange={(e) => setFormData({ ...formData, address: e.target.value })}
-                  placeholder="Calle, Edificio/Casa, Punto de Referencia..."
-                  className="w-full px-3.5 py-2 bg-slate-950 border border-white/10 rounded-xl text-white text-sm focus:border-violet-500 focus:outline-none"
-                />
-                {gpsStatus && (
-                  <p className="text-[10px] text-violet-300 mt-1 font-mono">{gpsStatus}</p>
-                )}
               </div>
 
-              {/* Método de Pago */}
+              {/* Dirección de Entrega y Chip GPS Limpio (Solo si es Delivery) */}
+              {deliveryType === "delivery" ? (
+                <div>
+                  <div className="flex items-center justify-between mb-1">
+                    <label className="text-[11px] font-bold text-slate-300 uppercase tracking-wider">
+                      Dirección de Entrega {coords ? "(Opcional)" : "*"}
+                    </label>
+                    <button
+                      type="button"
+                      onClick={handleGetLocation}
+                      disabled={isLocating}
+                      className="text-[10px] font-bold text-violet-300 hover:text-white flex items-center gap-1 bg-violet-500/15 px-2.5 py-1 rounded-lg border border-violet-500/30 cursor-pointer"
+                    >
+                      <span>{isLocating ? "⏳" : "📍"}</span>
+                      {isLocating ? "Localizando..." : coords ? "Actualizar GPS" : "Adjuntar mi GPS"}
+                    </button>
+                  </div>
+                  {coords && (
+                    <div className="mb-2 px-3 py-1.5 rounded-xl bg-emerald-500/15 border border-emerald-500/35 flex items-center justify-between text-[11px] text-emerald-300 font-bold">
+                      <span>📍 Ubicación GPS adjuntada para el motorizado</span>
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setCoords(null);
+                          setGpsStatus("");
+                        }}
+                        className="text-slate-300 hover:text-white text-[10px] underline bg-transparent border-none cursor-pointer"
+                      >
+                        Quitar
+                      </button>
+                    </div>
+                  )}
+                  <textarea
+                    required={!coords}
+                    rows={2}
+                    value={formData.address}
+                    onChange={(e) => setFormData({ ...formData, address: e.target.value })}
+                    placeholder="Urbanización, edificio/casa o punto de referencia..."
+                    className="w-full px-3.5 py-2 bg-slate-950 border border-white/10 rounded-xl text-white text-sm focus:border-violet-500 focus:outline-none"
+                  />
+                  {gpsStatus && !coords && (
+                    <p className="text-[10px] text-amber-300 mt-1">{gpsStatus}</p>
+                  )}
+                </div>
+              ) : (
+                <div className="p-3 rounded-xl bg-emerald-950/35 border border-emerald-500/30 text-xs text-emerald-200 font-bold">
+                  🏪 Pasarás retirando tu pedido directamente en <strong>{activeStoreName}</strong> sin costo de envío.
+                </div>
+              )}
+
+              {/* Método de Pago (Dinámico según métodos activos del comercio) */}
               <div>
                 <label className="block text-[11px] font-bold text-slate-300 uppercase tracking-wider mb-1">
                   Método de Pago
                 </label>
-                <div className="grid grid-cols-3 gap-2">
+                <div className="grid grid-cols-2 sm:grid-cols-3 gap-2">
                   {[
-                    { id: "pago_movil", label: "Pago Móvil", icon: "📱" },
-                    { id: "zelle", label: "Zelle", icon: "💵" },
-                    { id: "efectivo", label: "Efectivo", icon: "🤝" },
-                  ].map((m) => (
-                    <button
-                      key={m.id}
-                      type="button"
-                      onClick={() => setFormData({ ...formData, paymentMethod: m.id })}
-                      style={formData.paymentMethod === m.id ? { backgroundColor: themeColor, color: "#FFFFFF" } : undefined}
-                      className={`p-2.5 rounded-xl border text-xs font-bold flex flex-col items-center gap-1 transition-all cursor-pointer ${
-                        formData.paymentMethod === m.id
-                          ? "border-violet-400 shadow-md shadow-violet-600/30"
-                          : "bg-slate-950 text-slate-300 border-white/10 hover:border-violet-500/40"
-                      }`}
-                    >
-                      <span className="text-base">{m.icon}</span>
-                      <span>{m.label}</span>
-                    </button>
-                  ))}
+                    { id: "pago_movil", label: "Pago Móvil", icon: "📱", show: true },
+                    { id: "zelle", label: "Zelle", icon: "💵", show: true },
+                    { id: "zinli", label: "Zinli", icon: "🟣", show: Boolean(paymentMethods?.zinli) },
+                    { id: "binance", label: "Binance Pay", icon: "🟡", show: Boolean(paymentMethods?.binance) },
+                    { id: "efectivo", label: "Efectivo", icon: "🤝", show: true },
+                  ]
+                    .filter((m) => m.show)
+                    .map((m) => (
+                      <button
+                        key={m.id}
+                        type="button"
+                        onClick={() => setFormData({ ...formData, paymentMethod: m.id })}
+                        style={formData.paymentMethod === m.id ? { backgroundColor: themeColor, color: "#FFFFFF" } : undefined}
+                        className={`p-2.5 rounded-xl border text-xs font-bold flex items-center justify-center gap-1.5 transition-all cursor-pointer ${
+                          formData.paymentMethod === m.id
+                            ? "border-violet-400 shadow-md shadow-violet-600/30"
+                            : "bg-slate-950 text-slate-300 border-white/10 hover:border-violet-500/40"
+                        }`}
+                      >
+                        <span className="text-sm">{m.icon}</span>
+                        <span>{m.label}</span>
+                      </button>
+                    ))}
                 </div>
               </div>
 
@@ -779,38 +901,110 @@ _Enviado desde la vitrina digital Axis Nitro Market_`;
 
               {formData.paymentMethod !== "efectivo" && (
                 <div className="space-y-3">
-                  {/* Datos Bancarios del Comercio */}
-                  <div className="p-3.5 bg-slate-950 border border-violet-500/30 rounded-xl text-xs space-y-1 font-mono text-slate-200">
-                    <p className="text-[11px] font-sans font-black uppercase tracking-wider text-violet-300 mb-1">
+                  {/* Datos Bancarios del Comercio con Copiado 1-Toque */}
+                  <div className="p-3.5 bg-slate-950 border border-violet-500/30 rounded-xl text-xs space-y-2 font-mono text-slate-200">
+                    <p className="text-[11px] font-sans font-black uppercase tracking-wider text-violet-300">
                       Datos del Comercio para Transferir
                     </p>
-                    {formData.paymentMethod === "pago_movil" ? (
+                    {formData.paymentMethod === "pago_movil" && (
                       <>
-                        <p>Banco: <strong>{paymentMethods?.pagoMovilBank || paymentMethods?.pagoMovil?.bank || "Consultar por WhatsApp"}</strong></p>
-                        <p>Teléfono: <strong>{paymentMethods?.pagoMovilPhone || paymentMethods?.pagoMovil?.phone || clientPhone || "Consultar por WhatsApp"}</strong></p>
-                        <p>RIF / C.I.: <strong>{paymentMethods?.pagoMovilId || paymentMethods?.pagoMovil?.idCard || "Consultar por WhatsApp"}</strong></p>
-                        <p className="text-amber-300 pt-1">Monto exacto: <strong>Bs. {totalVES.toFixed(2)}</strong></p>
+                        <div className="flex items-center justify-between gap-2">
+                          <span>Banco: <strong>{paymentMethods?.pagoMovilBank || paymentMethods?.pagoMovil?.bank || "Consultar por WhatsApp"}</strong></span>
+                        </div>
+                        <div className="flex items-center justify-between gap-2">
+                          <span>Teléfono: <strong>{paymentMethods?.pagoMovilPhone || paymentMethods?.pagoMovil?.phone || clientPhone || "Consultar"}</strong></span>
+                          {(paymentMethods?.pagoMovilPhone || paymentMethods?.pagoMovil?.phone || clientPhone) && (
+                            <button
+                              type="button"
+                              onClick={() => copyText(String(paymentMethods?.pagoMovilPhone || paymentMethods?.pagoMovil?.phone || clientPhone).replace(/\D/g, ""), "pm_tel")}
+                              className="px-2 py-0.5 rounded bg-violet-500/20 text-violet-200 text-[10px] font-sans font-bold border border-violet-500/30 cursor-pointer"
+                            >
+                              {copiedKey === "pm_tel" ? "✓ Copiado" : "Copiar"}
+                            </button>
+                          )}
+                        </div>
+                        <div className="flex items-center justify-between gap-2">
+                          <span>RIF / C.I.: <strong>{paymentMethods?.pagoMovilId || paymentMethods?.pagoMovil?.idCard || "Consultar"}</strong></span>
+                          {(paymentMethods?.pagoMovilId || paymentMethods?.pagoMovil?.idCard) && (
+                            <button
+                              type="button"
+                              onClick={() => copyText(String(paymentMethods?.pagoMovilId || paymentMethods?.pagoMovil?.idCard), "pm_id")}
+                              className="px-2 py-0.5 rounded bg-violet-500/20 text-violet-200 text-[10px] font-sans font-bold border border-violet-500/30 cursor-pointer"
+                            >
+                              {copiedKey === "pm_id" ? "✓ Copiado" : "Copiar"}
+                            </button>
+                          )}
+                        </div>
+                        <div className="flex items-center justify-between gap-2 pt-1.5 border-t border-white/10 text-amber-300">
+                          <span>Monto exacto: <strong>Bs. {totalVES.toFixed(2)}</strong></span>
+                          <button
+                            type="button"
+                            onClick={() => copyText(totalVES.toFixed(2), "pm_bs")}
+                            className="px-2 py-0.5 rounded bg-amber-500/20 text-amber-200 text-[10px] font-sans font-bold border border-amber-500/30 cursor-pointer"
+                          >
+                            {copiedKey === "pm_bs" ? "✓ Copiado" : "Copiar Monto"}
+                          </button>
+                        </div>
                       </>
-                    ) : (
+                    )}
+                    {formData.paymentMethod === "zelle" && (
                       <>
-                        <p>
-                          Cuenta Zelle:{" "}
-                          <strong>
-                            {typeof paymentMethods?.zelle === "object"
-                              ? `${paymentMethods.zelle.email || "Consultar por WhatsApp"}${
-                                  paymentMethods.zelle.holder ? ` (${paymentMethods.zelle.holder})` : ""
-                                }`
-                              : paymentMethods?.zelle || paymentMethods?.zinli || "Consultar por WhatsApp al confirmar"}
-                          </strong>
-                        </p>
-                        {paymentMethods?.binance && (
-                          <p>
-                            Binance Pay ID: <strong>{String(paymentMethods.binance)}</strong>
-                          </p>
-                        )}
-                        <p className="text-emerald-400 pt-1">
-                          Monto exacto: <strong>${totalUSD.toFixed(2)} USD</strong>
-                        </p>
+                        <div className="flex items-center justify-between gap-2">
+                          <span className="truncate">
+                            Zelle:{" "}
+                            <strong>
+                              {typeof paymentMethods?.zelle === "object"
+                                ? `${paymentMethods.zelle.email || "Consultar por WhatsApp"}${
+                                    paymentMethods.zelle.holder ? ` (${paymentMethods.zelle.holder})` : ""
+                                  }`
+                                : paymentMethods?.zelle || "Consultar por WhatsApp"}
+                            </strong>
+                          </span>
+                          {(typeof paymentMethods?.zelle === "object" ? paymentMethods?.zelle?.email : paymentMethods?.zelle) && (
+                            <button
+                              type="button"
+                              onClick={() => copyText(String(typeof paymentMethods?.zelle === "object" ? paymentMethods.zelle.email : paymentMethods.zelle), "zelle")}
+                              className="px-2 py-0.5 rounded bg-violet-500/20 text-violet-200 text-[10px] font-sans font-bold border border-violet-500/30 cursor-pointer shrink-0"
+                            >
+                              {copiedKey === "zelle" ? "✓ Copiado" : "Copiar"}
+                            </button>
+                          )}
+                        </div>
+                        <p className="text-emerald-400 pt-1">Monto exacto: <strong>${totalUSD.toFixed(2)} USD</strong></p>
+                      </>
+                    )}
+                    {formData.paymentMethod === "zinli" && (
+                      <>
+                        <div className="flex items-center justify-between gap-2">
+                          <span>Zinli: <strong>{String(paymentMethods?.zinli || "Consultar por WhatsApp")}</strong></span>
+                          {paymentMethods?.zinli && (
+                            <button
+                              type="button"
+                              onClick={() => copyText(String(paymentMethods.zinli), "zinli")}
+                              className="px-2 py-0.5 rounded bg-violet-500/20 text-violet-200 text-[10px] font-sans font-bold border border-violet-500/30 cursor-pointer"
+                            >
+                              {copiedKey === "zinli" ? "✓ Copiado" : "Copiar"}
+                            </button>
+                          )}
+                        </div>
+                        <p className="text-emerald-400 pt-1">Monto exacto: <strong>${totalUSD.toFixed(2)} USD</strong></p>
+                      </>
+                    )}
+                    {formData.paymentMethod === "binance" && (
+                      <>
+                        <div className="flex items-center justify-between gap-2">
+                          <span>Binance Pay: <strong>{String(paymentMethods?.binance || "Consultar por WhatsApp")}</strong></span>
+                          {paymentMethods?.binance && (
+                            <button
+                              type="button"
+                              onClick={() => copyText(String(paymentMethods.binance), "binance")}
+                              className="px-2 py-0.5 rounded bg-violet-500/20 text-violet-200 text-[10px] font-sans font-bold border border-violet-500/30 cursor-pointer"
+                            >
+                              {copiedKey === "binance" ? "✓ Copiado" : "Copiar"}
+                            </button>
+                          )}
+                        </div>
+                        <p className="text-emerald-400 pt-1">Monto exacto: <strong>${totalUSD.toFixed(2)} USD</strong></p>
                       </>
                     )}
                   </div>

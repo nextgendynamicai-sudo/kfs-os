@@ -1,6 +1,6 @@
 import { KFS_BRAND } from "../config/brandConfig";
 import React, { useState, useRef } from "react";
-import { ShieldCheck, CreditCard, ArrowRight, Download, Printer, CheckCircle } from "lucide-react";
+import { ShieldCheck, CreditCard, ArrowRight, Download, Printer, CheckCircle, Copy, Check } from "lucide-react";
 import { QRCodeCanvas } from "qrcode.react";
 import { useKFS } from "../context/KFSContext";
 import { PhoneInput } from "./PhoneInput";
@@ -11,9 +11,12 @@ interface B2BSelfOnboardingProps {
 }
 
 export function B2BSelfOnboarding({ setView }: B2BSelfOnboardingProps) {
-  const { registerClient, db, showToast } = useKFS() as any;
+  const { registerClient, showToast, rates, setCurrentUser } = useKFS() as any;
+  const liveBcvRate = Number(rates?.USD) > 0 ? Number(rates.USD) : 948.46;
 
   const [step, setStep] = useState<number>(1);
+  const [copiedField, setCopiedField] = useState<string | null>(null);
+  const [registeredClientObj, setRegisteredClientObj] = useState<any | null>(null);
   const [formData, setFormData] = useState({
     company: "",
     email: "",
@@ -23,7 +26,26 @@ export function B2BSelfOnboarding({ setView }: B2BSelfOnboardingProps) {
     address: ""
   });
   const [promoterId, setPromoterId] = useState<string>("");
-  const [selectedPlan, setSelectedPlan] = useState<"full" | "digital">("full");
+  const [selectedPlan, setSelectedPlan] = useState<"full" | "digital">(() => {
+    if (typeof window !== "undefined") {
+      const urlPlan = new URLSearchParams(window.location.search).get("plan");
+      if (urlPlan === "digital" || urlPlan === "full") return urlPlan;
+      try {
+        const saved = localStorage.getItem("kfs_selected_plan");
+        if (saved === "digital" || saved === "full") return saved;
+      } catch {}
+    }
+    return "full";
+  });
+
+  const copyValue = (text: string, key: string, label: string) => {
+    if (typeof navigator !== "undefined" && navigator.clipboard) {
+      navigator.clipboard.writeText(text).catch(() => {});
+    }
+    setCopiedField(key);
+    showToast(`${label} copiado al portapapeles.`, "success");
+    setTimeout(() => setCopiedField(null), 2000);
+  };
   const [agreedToContract, setAgreedToContract] = useState<boolean>(false);
   const [paymentRef, setPaymentRef] = useState<string>("");
   const [paymentMethod, setPaymentMethod] = useState<string>("binance");
@@ -91,6 +113,7 @@ export function B2BSelfOnboarding({ setView }: B2BSelfOnboardingProps) {
       business_preset: isDigital ? "AXIS-ONLY" : "RETAIL-QUICK",
       kfsTier: isDigital ? "digital" : "full",
       is_founder: true,
+      isOnboarded: true,
       fee_tier: "5%",
       setupPaymentStatus: "pending_verification",
       setupPaymentRef: paymentRef.trim(),
@@ -115,8 +138,9 @@ export function B2BSelfOnboarding({ setView }: B2BSelfOnboardingProps) {
     // If registration returned an existing user (login redirect), don't show step 3
     if (result && result.id) {
       setNewMerchantId(result.id);
+      setRegisteredClientObj(result);
       setStep(3);
-      showToast("¡Onboarding completado con éxito! Comercio registrado.", "success");
+      showToast("¡Comercio registrado! Ya puedes acceder a tu panel mientras verificamos tu referencia.", "success");
     }
   };
 
@@ -126,7 +150,7 @@ export function B2BSelfOnboarding({ setView }: B2BSelfOnboardingProps) {
       <nav className="py-4 px-6 sm:px-10 flex justify-between items-center bg-white/90 dark:bg-slate-900/90 backdrop-blur-xl border-b border-[#e2e8f0] dark:border-white/10 sticky top-0 z-50">
         <div className="flex items-center gap-3">
           <KreatekLogo className="h-7 w-auto" />
-          <span className="font-black tracking-tight text-lg text-[#1e1b4b] dark:text-white">{KFS_BRAND.productAcronym} B2B Portal</span>
+          <span className="font-black tracking-tight text-lg text-[#1e1b4b] dark:text-white">{KFS_BRAND.productName} · Afiliación</span>
         </div>
         <button
           onClick={() => setView("landing")}
@@ -317,20 +341,20 @@ export function B2BSelfOnboarding({ setView }: B2BSelfOnboardingProps) {
             {/* Contract terms card */}
             <div className="bg-slate-50 dark:bg-slate-800/70 border border-slate-200 dark:border-white/10 rounded-2xl p-5 space-y-3">
               <h3 className="text-sm font-black text-[#7c3aed] dark:text-violet-300 flex items-center gap-1.5">
-                <ShieldCheck size={16} /> Términos de Oferta Exclusiva & Peaje Gamificado
+                <ShieldCheck size={16} /> Condiciones Claras de tu Suscripción Mensual
               </h3>
               <ul className="space-y-2 text-xs text-slate-700 dark:text-slate-200">
                 <li className="flex items-start gap-2">
                   <span className="text-[#7c3aed] dark:text-amber-400 font-black">•</span>
-                  <span><strong>Regalía Base:</strong> {KFS_BRAND.productAcronym} OS aplica una comisión del <strong>5%</strong> sobre ventas procesadas en red.</span>
+                  <span><strong>Tus ventas directas en mostrador local son 0% comisión:</strong> La comisión del <strong>5%</strong> aplica únicamente sobre ventas procesadas por la red digital / canje de Axis Points.</span>
                 </li>
                 <li className="flex items-start gap-2">
                   <span className="text-[#7c3aed] dark:text-amber-400 font-black">•</span>
-                  <span><strong>Reducción Permanente al 3%:</strong> Al afiliar 50 clientes con tu QR oficial, la regalía baja automáticamente al <strong>3%</strong> de por vida.</span>
+                  <span><strong>Baja automática al 3% permanente:</strong> Al afiliar 50 clientes con tu QR oficial de mostrador, la comisión de red baja al <strong>3%</strong> de por vida.</span>
                 </li>
                 <li className="flex items-start gap-2">
                   <span className="text-[#7c3aed] dark:text-amber-400 font-black">•</span>
-                  <span><strong>Tarifa Plana Garantizada:</strong> Solo <strong>${activeMonthlyFeeUSD.toFixed(2)} USD/mes</strong> ({selectedPlan === "digital" ? "Modalidad Solo Digital" : "Todo el Ecosistema Incluido"}) con hosting SSL, respaldo cloud y garantía de 7 días.</span>
+                  <span><strong>Tarifa Plana Mensual:</strong> Solo <strong>${activeMonthlyFeeUSD.toFixed(2)} USD/mes</strong> ({selectedPlan === "digital" ? "Modalidad Solo Digital" : "Todo el Ecosistema Incluido"}) con acceso inmediato, hosting SSL y garantía de satisfacción de 7 días.</span>
                 </li>
               </ul>
 
@@ -342,22 +366,27 @@ export function B2BSelfOnboarding({ setView }: B2BSelfOnboardingProps) {
                   className="rounded border-slate-300 dark:border-white/20 text-[#7c3aed] focus:ring-violet-500 cursor-pointer h-4 w-4"
                 />
                 <span className="text-xs text-slate-900 dark:text-white font-bold select-none">
-                  Acepto la Oferta Exclusiva (${activeMonthlyFeeUSD.toFixed(2)} USD/mes y regalía 5% → 3%).
+                  Acepto la suscripción mensual (${activeMonthlyFeeUSD.toFixed(2)} USD/mes y comisión de red 5% → 3%).
                 </span>
               </label>
             </div>
 
             {/* Setup Fee Payment */}
             <div className="bg-slate-50 dark:bg-slate-800/70 border border-slate-200 dark:border-white/10 rounded-2xl p-5 space-y-4">
-              <h3 className="text-sm font-black text-slate-900 dark:text-white flex items-center gap-1.5">
-                <CreditCard size={16} /> Pago del 1er Mes (${activeMonthlyFeeUSD.toFixed(2)} USD)
-              </h3>
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <h3 className="text-sm font-black text-slate-900 dark:text-white flex items-center gap-1.5">
+                  <CreditCard size={16} /> Pago del 1er Mes (${activeMonthlyFeeUSD.toFixed(2)} USD)
+                </h3>
+                <span className="text-[11px] font-mono font-black text-emerald-700 dark:text-emerald-300 bg-emerald-100 dark:bg-emerald-500/15 px-2.5 py-1 rounded-lg border border-emerald-200 dark:border-emerald-500/30">
+                  Bs. {(activeMonthlyFeeUSD * liveBcvRate).toLocaleString("es-VE", { minimumFractionDigits: 2, maximumFractionDigits: 2 })} (BCV {liveBcvRate.toFixed(2)})
+                </span>
+              </div>
               <p className="text-[11px] text-slate-500 dark:text-slate-300">
-                Realiza la recarga/transferencia a una de nuestras cuentas oficiales y proporciona la referencia de validación.
+                Transfiere el 1er mes a una de nuestras cuentas oficiales e ingresa la referencia. Tendrás acceso inmediato a tu panel y Caja POS mientras conciliamos el pago.
               </p>
 
               <div className="grid grid-cols-3 gap-2">
-                {["binance", "zinli", "pago_movil"].map((m) => (
+                {["pago_movil", "binance", "zinli"].map((m) => (
                   <button
                     key={m}
                     type="button"
@@ -368,16 +397,75 @@ export function B2BSelfOnboarding({ setView }: B2BSelfOnboardingProps) {
                         : "bg-white dark:bg-slate-900 border-slate-200 dark:border-white/10 text-slate-700 dark:text-slate-200 hover:border-slate-300"
                     }`}
                   >
-                    {m === "binance" ? "Binance Pay" : m === "zinli" ? "Zinli" : "Pago Móvil"}
+                    {m === "binance" ? "Binance Pay" : m === "zinli" ? "Zinli" : "Pago Móvil BCV"}
                   </button>
                 ))}
               </div>
 
-              {/* Instructions */}
-              <div className="bg-white dark:bg-slate-900 border border-slate-200 dark:border-white/10 p-3 rounded-xl text-xs text-slate-700 dark:text-slate-200 leading-relaxed font-mono">
-                {paymentMethod === "binance" && "Binance Pay ID: 252186489 (Holding Kreatek OS)"}
-                {paymentMethod === "zinli" && "Zinli: corporativo@kreatek.com"}
-                {paymentMethod === "pago_movil" && "Pago Móvil: Banesco (0102), Teléfono: 0412-2521864, RIF: J-25218648-9"}
+              {/* Instructions with 1-Tap Copy */}
+              <div className="bg-white dark:bg-slate-900 border border-slate-200 dark:border-white/10 p-3.5 rounded-xl text-xs text-slate-700 dark:text-slate-200 space-y-2 font-mono">
+                {paymentMethod === "pago_movil" && (
+                  <>
+                    <div className="flex items-center justify-between gap-2">
+                      <span>Banco: <strong>Banesco (0134)</strong></span>
+                      <span className="text-[10px] text-emerald-600 dark:text-emerald-400 font-sans font-bold">Tasa Oficial BCV</span>
+                    </div>
+                    <div className="flex items-center justify-between gap-2">
+                      <span>Teléfono: <strong>04122521864</strong></span>
+                      <button
+                        type="button"
+                        onClick={() => copyValue("04122521864", "pm_phone", "Teléfono")}
+                        className="inline-flex items-center gap-1 px-2 py-1 rounded-lg bg-violet-50 dark:bg-violet-500/15 text-violet-700 dark:text-violet-300 text-[10px] font-sans font-bold border border-violet-200 dark:border-violet-500/30 cursor-pointer"
+                      >
+                        {copiedField === "pm_phone" ? <Check size={11} /> : <Copy size={11} />} Copiar
+                      </button>
+                    </div>
+                    <div className="flex items-center justify-between gap-2">
+                      <span>RIF: <strong>J252186489</strong></span>
+                      <button
+                        type="button"
+                        onClick={() => copyValue("J252186489", "pm_rif", "RIF")}
+                        className="inline-flex items-center gap-1 px-2 py-1 rounded-lg bg-violet-50 dark:bg-violet-500/15 text-violet-700 dark:text-violet-300 text-[10px] font-sans font-bold border border-violet-200 dark:border-violet-500/30 cursor-pointer"
+                      >
+                        {copiedField === "pm_rif" ? <Check size={11} /> : <Copy size={11} />} Copiar
+                      </button>
+                    </div>
+                    <div className="flex items-center justify-between gap-2 pt-1.5 border-t border-slate-100 dark:border-white/10">
+                      <span>Monto Bs.: <strong className="text-violet-700 dark:text-amber-300">{(activeMonthlyFeeUSD * liveBcvRate).toFixed(2)}</strong></span>
+                      <button
+                        type="button"
+                        onClick={() => copyValue((activeMonthlyFeeUSD * liveBcvRate).toFixed(2), "pm_bs", "Monto en Bs.")}
+                        className="inline-flex items-center gap-1 px-2 py-1 rounded-lg bg-amber-50 dark:bg-amber-500/15 text-amber-800 dark:text-amber-300 text-[10px] font-sans font-bold border border-amber-200 dark:border-amber-500/30 cursor-pointer"
+                      >
+                        {copiedField === "pm_bs" ? <Check size={11} /> : <Copy size={11} />} Copiar Monto
+                      </button>
+                    </div>
+                  </>
+                )}
+                {paymentMethod === "binance" && (
+                  <div className="flex items-center justify-between gap-2">
+                    <span>Binance Pay ID: <strong>252186489</strong> (Kreatek)</span>
+                    <button
+                      type="button"
+                      onClick={() => copyValue("252186489", "bin_id", "Binance Pay ID")}
+                      className="inline-flex items-center gap-1 px-2 py-1 rounded-lg bg-violet-50 dark:bg-violet-500/15 text-violet-700 dark:text-violet-300 text-[10px] font-sans font-bold border border-violet-200 dark:border-violet-500/30 cursor-pointer"
+                    >
+                      {copiedField === "bin_id" ? <Check size={11} /> : <Copy size={11} />} Copiar ID
+                    </button>
+                  </div>
+                )}
+                {paymentMethod === "zinli" && (
+                  <div className="flex items-center justify-between gap-2">
+                    <span>Zinli: <strong>corporativo@kreatek.com</strong></span>
+                    <button
+                      type="button"
+                      onClick={() => copyValue("corporativo@kreatek.com", "zinli_mail", "Correo Zinli")}
+                      className="inline-flex items-center gap-1 px-2 py-1 rounded-lg bg-violet-50 dark:bg-violet-500/15 text-violet-700 dark:text-violet-300 text-[10px] font-sans font-bold border border-violet-200 dark:border-violet-500/30 cursor-pointer"
+                    >
+                      {copiedField === "zinli_mail" ? <Check size={11} /> : <Copy size={11} />} Copiar
+                    </button>
+                  </div>
+                )}
               </div>
 
               <div>
@@ -418,9 +506,9 @@ export function B2BSelfOnboarding({ setView }: B2BSelfOnboardingProps) {
             </div>
 
             <div className="space-y-2">
-              <h2 className="text-2xl font-black text-[#1e1b4b] dark:text-white">¡Registro Recibido! Pago en Verificación</h2>
+              <h2 className="text-2xl font-black text-[#1e1b4b] dark:text-white">¡Comercio Activado! Acceso Inmediato Listo</h2>
               <p className="text-xs text-slate-500 dark:text-slate-300 max-w-sm mx-auto">
-                Tu referencia <strong>#{paymentRef}</strong> está en conciliación bancaria y tu terminal de {KFS_BRAND.productAcronym} OS ya tiene su QR oficial listo para mostrador.
+                Tu referencia <strong>#{paymentRef}</strong> quedó registrada para conciliación y ya puedes entrar ahora mismo a cargar tu inventario, personalizar tu tienda y usar tu Caja POS.
               </p>
             </div>
 
@@ -474,10 +562,17 @@ export function B2BSelfOnboarding({ setView }: B2BSelfOnboardingProps) {
 
             <div className="pt-4 border-t border-slate-200 dark:border-white/10 flex flex-col gap-2">
               <button
-                onClick={() => setView("login")}
+                onClick={() => {
+                  if (registeredClientObj && setCurrentUser) {
+                    setCurrentUser({ ...registeredClientObj, role: "dueño" });
+                    setView("client");
+                  } else {
+                    setView("login");
+                  }
+                }}
                 className="w-full bg-[#7c3aed] text-white hover:bg-violet-700 shadow-lg shadow-violet-600/20 font-black text-sm py-4 rounded-xl cursor-pointer hover:scale-[1.02] active:scale-95 transition-transform border-none"
               >
-                Ir a Terminal de Venta / POS
+                Entrar Ahora a Mi Panel y Caja POS →
               </button>
               <button
                 onClick={() => setView("landing")}

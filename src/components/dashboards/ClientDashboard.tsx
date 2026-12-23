@@ -1,6 +1,6 @@
 "use client";
 
-import { KFS_BRAND, getAppBaseUrl } from "../../config/brandConfig";
+import { KFS_BRAND, getAppBaseUrl, getOfficialWhatsAppUrl } from "../../config/brandConfig";
 import { Toast } from "../Toast";
 import { PhoneInput } from "../PhoneInput";
 import { CvViewerModal } from "../CvViewerModal";
@@ -149,13 +149,14 @@ export const ClientDashboard = ({ db, setDb, currentUser, addProduct, addExpense
   const [dismissedChecklist, setDismissedChecklist] = useState(false);
   const [showBlindCountModal, setShowBlindCountModal] = useState(false);
 
-  // Progressive Disclosure: Modo Mostrador (Rápido) vs Modo Gerencial (Completo)
+  // Progressive Disclosure: Modo Mostrador (Rápido para comercios recién creados) vs Modo Gerencial (Completo)
   const [interfaceMode, setInterfaceMode] = useState<"counter" | "pro">(() => {
     if (typeof window !== "undefined") {
       const saved = localStorage.getItem("kfs_interface_mode");
       if (saved === "counter" || saved === "pro") return saved;
     }
-    return "pro";
+    const initialProdCount = (db?.products || []).filter((p: any) => p.clientId === (currentUser?.id || clientInfo?.id)).length;
+    return initialProdCount < 3 ? "counter" : "pro";
   });
   const [isDarkTheme, setIsDarkTheme] = useState<boolean>(() => {
     if (typeof document !== "undefined") {
@@ -331,53 +332,180 @@ export const ClientDashboard = ({ db, setDb, currentUser, addProduct, addExpense
     document.body.scrollTop = 0;
   }, [activeTab]);
 
+  const handleDownloadSampleCSV = () => {
+    const sample = [
+      "Nombre;PrecioUSD;Stock;Categoria;CodigoBarras;CostoUSD",
+      "Harina P.A.N. Maiz Blanco 1kg;1.25;48;Alimentos;7591006000016;0.95",
+      "Margarina Mavesa 500g;1.80;30;Alimentos;7591005000574;1.35",
+      "Refresco Pepsi 1.5L;1.60;24;Bebidas;7591002000288;1.10",
+    ].join("\r\n");
+    const blob = new Blob(["\uFEFF" + sample], { type: "text/csv;charset=utf-8;" });
+    const url = URL.createObjectURL(blob);
+    const link = document.createElement("a");
+    link.href = url;
+    link.download = "plantilla_inventario_axis_nitro.csv";
+    link.click();
+    URL.revokeObjectURL(url);
+    showToast("📄 Plantilla Excel/CSV descargada. Ábrela en Excel, llena tus productos y súbela aquí.", "success");
+  };
+
   const handleCSVUpload = (e: React.ChangeEvent<HTMLInputElement>) => {
     const file = e.target.files?.[0];
     if (!file) return;
     const reader = new FileReader();
     reader.onload = (event) => {
-      const text = event.target?.result as string;
-      const lines = text.split(/\r?\n/);
-      if (lines.length > 1) {
-        const newProducts: any[] = [];
-        lines.slice(1).forEach(line => {
-          if (!line.trim()) return;
-          const cols = line.split(',');
-          if (cols.length >= 2) {
-            const name = cols[0]?.trim();
-            const price = parseFloat(cols[1]?.trim());
-            const stock = parseInt(cols[2]?.trim() || "0");
-            const category = cols[3]?.trim() || "Importados";
-            const barcode = cols[4]?.trim() || "";
-            if (name && !isNaN(price)) {
-              newProducts.push({
-                id: `p${Date.now()}_${Math.random().toString(36).substr(2, 9)}`,
-                name,
-                priceUSD: price,
-                costUSD: price * 0.7,
-                stock,
-                category,
-                barcode,
-                image: "",
-                clientId: currentUser.id,
-                clientName: currentUser.company,
-                timestamp: new Date().toISOString()
-              });
-            }
-          }
-        });
+      const rawText = String(event.target?.result || "").replace(/^\uFEFF/, "");
+      const lines = rawText.split(/\r?\n/).filter((l) => l.trim().length > 0);
+      if (lines.length < 2) {
+        showToast("El archivo CSV está vacío o solo contiene el encabezado.", "error");
+        return;
+      }
 
-        if (newProducts.length > 0) {
-          setDb((prev: any) => ({
-            ...prev,
-            products: [...prev.products, ...newProducts]
-          }));
-          showToast(`¡Se importaron ${newProducts.length} productos con éxito desde CSV!`, "success");
+      // Auto-detectar separador: punto y coma (Excel en español), tabulador o coma
+      const headerLine = lines[0];
+      const delimiter = headerLine.includes(";")
+        ? ";"
+        : headerLine.includes("\t")
+        ? "\t"
+        : ",";
+
+      const splitRow = (row: string) =>
+        row
+          .split(delimiter)
+          .map((cell) => cell.replace(/^["']|["']$/g, "").trim());
+
+      const headers = splitRow(headerLine).map((h) => h.toLowerCase());
+      const findIdx = (patterns: string[], fallback: number) => {
+        const idx = headers.findIndex((h) => patterns.some((p) => h.includes(p)));
+        return idx >= 0 ? idx : fallback;
+      };
+
+      const nameIdx = findIdx(["nombre", "name", "producto", "descripcion"], 0);
+      const priceIdx = findIdx(["precio", "price", "pvp", "venta"], 1);
+      const stockIdx = findIdx(["stock", "existencia", "cantidad", "cant"], 2);
+      const catIdx = findIdx(["categoria", "category", "rubro", "departamento"], 3);
+      const codeIdx = findIdx(["codigo", "barra", "barcode", "ean", "sku"], 4);
+      const costIdx = findIdx(["costo", "cost", "compra"], 5);
+
+      const parseNum = (val?: string) => {
+        if (!val) return NaN;
+        const cleaned = val.replace(/[$Bs\s]/gi, "").replace(",", ".");
+        return parseFloat(cleaned);
+      };
+
+      const masterByBarcode = new Map<string, any>();
+      (MASTER_PRODUCTS_LIST || []).forEach((mp: any) => {
+        if (mp?.barcode) masterByBarcode.set(String(mp.barcode).trim(), mp);
+      });
+
+      const newProducts: any[] = [];
+      lines.slice(1).forEach((line, rowIdx) => {
+        const cols = splitRow(line);
+        if (cols.length < 2) return;
+        const name = cols[nameIdx] || "";
+        const price = parseNum(cols[priceIdx]);
+        const stockRaw = parseInt(cols[stockIdx] || "20", 10);
+        const stock = isNaN(stockRaw) ? 20 : Math.max(0, stockRaw);
+        const barcode = (cols[codeIdx] || "").replace(/\s+/g, "");
+        const masterMatch = barcode ? masterByBarcode.get(barcode) : null;
+        const category = cols[catIdx] || masterMatch?.category || "General";
+        const parsedCost = parseNum(cols[costIdx]);
+        const costUSD = !isNaN(parsedCost) && parsedCost >= 0 ? parsedCost : Number((price * 0.72).toFixed(2));
+        const matchedImg = masterMatch?.imgUrl || masterMatch?.image || "";
+
+        if (name && !isNaN(price) && price > 0) {
+          newProducts.push({
+            id: `p_${Date.now()}_${rowIdx}`,
+            name,
+            priceUSD: price,
+            costUSD,
+            stock,
+            category,
+            barcode,
+            image: matchedImg,
+            imgUrl: matchedImg,
+            clientId: currentUser.id,
+            clientName: currentUser.company,
+            timestamp: new Date().toISOString(),
+          });
         }
+      });
+
+      if (newProducts.length > 0) {
+        setDb((prev: any) => ({
+          ...prev,
+          products: [...(prev.products || []), ...newProducts],
+        }));
+        playSyncChime();
+        showToast(`¡Excelente! Se importaron ${newProducts.length} productos desde tu Excel/CSV.`, "success");
+      } else {
+        showToast("No se detectaron filas válidas. Verifica que tenga Nombre y Precio.", "error");
       }
     };
     reader.readAsText(file);
-    if (fileInputRef.current) fileInputRef.current.value = '';
+    if (fileInputRef.current) fileInputRef.current.value = "";
+  };
+
+  const handleSendDailyWhatsAppSummary = () => {
+    const cashTxs = todayTransactions.filter((t: any) =>
+      String(t.paymentMethod || "").toLowerCase().includes("cash") ||
+      String(t.paymentMethod || "").toLowerCase().includes("efectivo")
+    );
+    const pmTxs = todayTransactions.filter((t: any) =>
+      String(t.paymentMethod || "").toLowerCase().includes("movil") ||
+      String(t.paymentMethod || "").toLowerCase().includes("punto") ||
+      String(t.paymentMethod || "").toLowerCase().includes("bs")
+    );
+    const cashUSD = cashTxs.reduce((s: number, t: any) => s + (Number(t.amountUSD) || 0), 0);
+    const pmUSD = pmTxs.reduce((s: number, t: any) => s + (Number(t.amountUSD) || 0), 0);
+    const otherUSD = Math.max(0, todaySalesUSD - cashUSD - pmUSD);
+    const todayExpensesUSD = myExpenses
+      .filter((e: any) => String(e.date || "").startsWith(todayDateStr))
+      .reduce((s: number, e: any) => s + (Number(e.amountUSD) || 0), 0);
+    const estimatedCogsUSD = todayTransactions.reduce((s: number, t: any) => {
+      const prod = myProducts.find((p: any) => p.id === t.productId);
+      const unitCost = Number(prod?.costUSD) || Number(t.amountUSD || 0) * 0.68;
+      return s + unitCost;
+    }, 0);
+    const estimatedNetTodayUSD = todaySalesUSD - estimatedCogsUSD - todayExpensesUSD;
+    const lastAudit = (db.blindAudits || []).find((b: any) => b.clientId === (clientInfo?.id || currentUser?.id));
+    const auditLabel = lastAudit
+      ? Number(lastAudit.discrepancyUSD || lastAudit.diffUSD || 0) === 0
+        ? "Exacto sin diferencias ✓"
+        : `Dif. $${Number(lastAudit.discrepancyUSD || lastAudit.diffUSD || 0).toFixed(2)}`
+      : "Sin arqueo registrado hoy";
+
+    const reportText = [
+      `📊 *CIERRE EJECUTIVO DIARIO — ${(clientInfo?.company || "MI COMERCIO").toUpperCase()}*`,
+      `📅 Fecha: ${new Date().toLocaleDateString("es-VE")} · Tasa BCV: Bs. ${currentBcvRate.toFixed(2)}`,
+      `━━━━━━━━━━━━━━━━━━━━`,
+      `💰 *Total Vendido Hoy:* $${todaySalesUSD.toFixed(2)} USD (Bs. ${todaySalesBs.toLocaleString("es-VE", { minimumFractionDigits: 2, maximumFractionDigits: 2 })})`,
+      `🧾 *Operaciones:* ${todayTransactions.length} tickets`,
+      `💵 *Efectivo USD:* $${cashUSD.toFixed(2)}`,
+      `📱 *Pago Móvil / Punto (Bs.):* $${pmUSD.toFixed(2)} (Bs. ${(pmUSD * currentBcvRate).toLocaleString("es-VE", { minimumFractionDigits: 2, maximumFractionDigits: 2 })})`,
+      `🌐 *Zelle / Zinli / Digital:* $${otherUSD.toFixed(2)}`,
+      `📉 *Gastos de Hoy:* $${todayExpensesUSD.toFixed(2)}`,
+      `📈 *Utilidad Neta Estimada:* $${estimatedNetTodayUSD.toFixed(2)} USD`,
+      `🛡️ *Último Cuadre Ciego:* ${auditLabel}`,
+      `⚠️ *Productos con Stock Bajo (<5):* ${lowStockProducts.length}`,
+      `━━━━━━━━━━━━━━━━━━━━`,
+      `_Generado por Axis Nitro OS_`,
+    ].join("\n");
+
+    const ownerPhone = String(clientInfo?.phone || currentUser?.phone || "").replace(/\D/g, "");
+    const normalizedPhone = ownerPhone.startsWith("0")
+      ? `58${ownerPhone.slice(1)}`
+      : ownerPhone.length === 10
+      ? `58${ownerPhone}`
+      : ownerPhone;
+    const waTarget = normalizedPhone.length >= 11
+      ? `https://wa.me/${normalizedPhone}?text=${encodeURIComponent(reportText)}`
+      : `https://wa.me/?text=${encodeURIComponent(reportText)}`;
+
+    if (typeof window !== "undefined") {
+      window.open(waTarget, "_blank", "noopener,noreferrer");
+    }
+    showToast("📲 Reporte ejecutivo diario listo para enviar a tu WhatsApp.", "success");
   };
 
   const handleManualSmsConciliation = () => {
@@ -767,7 +895,7 @@ export const ClientDashboard = ({ db, setDb, currentUser, addProduct, addExpense
   const isPastDue = clientInfo.subscription?.status === 'past_due' || (clientInfo.subscription?.nextBillingDate && new Date() > new Date(clientInfo.subscription.nextBillingDate));
   const isPendingVerification = clientInfo.subscription?.status === 'pending_verification';
 
-  if (isPastDue || isPendingVerification) {
+  if (isPastDue) {
     return (
       <div className="min-h-screen bg-slate-950 flex flex-col items-center justify-center p-6 text-center">
         <div className="bg-white dark:bg-slate-900 rounded-[2rem] shadow-2xl max-w-lg w-full p-8 sm:p-10 border-t-8 border-violet-600 animate-fade-in relative overflow-hidden">
@@ -775,43 +903,35 @@ export const ClientDashboard = ({ db, setDb, currentUser, addProduct, addExpense
 
           <Lock size={60} className="text-violet-600 mx-auto mb-5 relative z-10" />
           <h2 className="text-2xl sm:text-3xl font-black text-slate-900 dark:text-white mb-2 relative z-10">
-            {isPendingVerification ? "Pago en Verificación" : "Suscripción Vencida"}
+            Suscripción Vencida
           </h2>
           <p className="text-slate-600 dark:text-slate-300 mb-7 font-bold relative z-10 text-sm sm:text-base">
-            {isPendingVerification
-              ? "Tu comprobante de pago ha sido enviado al equipo Kreatek Core y está siendo auditado. Tu tienda se reactivará en breve."
-              : `Tu membresía mensual Oferta Exclusiva a ${KFS_BRAND.productAcronym} OS ($${activeMonthlyPlanFeeUSD.toFixed(2)} USD/mes) se encuentra vencida. Tu tienda está pausada.`}
+            {`Tu membresía mensual de Axis Nitro OS ($${activeMonthlyPlanFeeUSD.toFixed(2)} USD/mes) se encuentra vencida. Registra tu renovación para reactivar tu tienda de inmediato.`}
           </p>
 
-          {!isPendingVerification && (
-            <div className="bg-slate-50 dark:bg-slate-800/80 border border-slate-200 dark:border-white/10 p-6 rounded-2xl mb-7 relative z-10">
-              <h3 className="font-bold text-slate-900 dark:text-white mb-3">¿Cómo reactivar tu {KFS_BRAND.modules.marketplace}?</h3>
-              <p className="text-xs sm:text-sm text-slate-500 dark:text-slate-300 mb-4">Transfiere <strong>${activeMonthlyPlanFeeUSD.toFixed(2)} USD</strong> vía Zinli, Binance Pay o Pago Móvil (Tasa BCV) y escribe la referencia bancaria a continuación:</p>
+          <div className="bg-slate-50 dark:bg-slate-800/80 border border-slate-200 dark:border-white/10 p-6 rounded-2xl mb-7 relative z-10">
+            <h3 className="font-bold text-slate-900 dark:text-white mb-3">¿Cómo reactivar tu {KFS_BRAND.modules.marketplace}?</h3>
+            <p className="text-xs sm:text-sm text-slate-500 dark:text-slate-300 mb-4">Transfiere <strong>${activeMonthlyPlanFeeUSD.toFixed(2)} USD</strong> vía Zinli, Binance Pay o Pago Móvil Banesco (0134) a tasa BCV y escribe la referencia bancaria:</p>
 
-              <form onSubmit={(e) => {
-                e.preventDefault();
-                const ref = (e.target as any).reference.value;
-                paySubscription(currentUser.id, ref);
-              }} className="space-y-4">
-                <input
-                  type="text"
-                  name="reference"
-                  required
-                  placeholder="Ej: 12345678"
-                  className="w-full bg-white dark:bg-slate-900 border border-slate-300 dark:border-white/15 rounded-xl px-4 py-3 text-sm text-slate-900 dark:text-white focus:border-violet-600 focus:outline-none"
-                />
-                <button type="submit" className="w-full bg-violet-600 hover:bg-violet-700 text-white font-black py-4 rounded-xl transition-colors cursor-pointer flex justify-center items-center gap-2 shadow-md border-none">
-                  <Upload size={18} /> Enviar Comprobante (${activeMonthlyPlanFeeUSD.toFixed(0)} USD)
-                </button>
-              </form>
-            </div>
-          )}
+            <form onSubmit={(e) => {
+              e.preventDefault();
+              const ref = (e.target as any).reference.value;
+              paySubscription(currentUser.id, ref);
+            }} className="space-y-4">
+              <input
+                type="text"
+                name="reference"
+                required
+                placeholder="Ej: 12345678"
+                className="w-full bg-white dark:bg-slate-900 border border-slate-300 dark:border-white/15 rounded-xl px-4 py-3 text-sm text-slate-900 dark:text-white focus:border-violet-600 focus:outline-none"
+              />
+              <button type="submit" className="w-full bg-violet-600 hover:bg-violet-700 text-white font-black py-4 rounded-xl transition-colors cursor-pointer flex justify-center items-center gap-2 shadow-md border-none">
+                <Upload size={18} /> Enviar Comprobante (${activeMonthlyPlanFeeUSD.toFixed(0)} USD)
+              </button>
+            </form>
+          </div>
 
-          <div className="bg-gradient-to-r from-amber-400 to-orange-500 px-3 py-1.5 rounded-xl flex items-center gap-1.5 shadow-sm border border-orange-300/50">
-              <span className="text-[10px] font-black uppercase tracking-wider text-orange-900">Axis Pts</span>
-              <span className="font-black text-white text-sm">{currentUser?.kfsPoints || 0}</span>
-            </div>
-            <button onClick={logout} className="text-gray-400 font-bold hover:text-red-500 transition relative z-10 cursor-pointer">
+          <button onClick={logout} className="text-gray-400 font-bold hover:text-red-500 transition relative z-10 cursor-pointer bg-transparent border-none">
             Cerrar Sesión
           </button>
         </div>
@@ -825,6 +945,22 @@ export const ClientDashboard = ({ db, setDb, currentUser, addProduct, addExpense
 
   return (
     <div className="kfs-adaptive-surface min-h-screen bg-slate-50 dark:bg-slate-950 pb-28 font-sans text-violet-950 dark:text-slate-100 relative transition-colors overflow-x-clip">
+      <input type="file" accept=".csv,.txt,.tsv" ref={fileInputRef} onChange={handleCSVUpload} className="hidden" />
+      {isPendingVerification && (
+        <div className="bg-amber-500/95 text-slate-950 px-4 py-2.5 text-xs font-bold flex flex-wrap items-center justify-center gap-2.5 border-b border-amber-600 z-40 relative">
+          <span>
+            ⏳ Pago #{clientInfo?.subscription?.lastPaymentRef || clientInfo?.setupPaymentRef || "1er mes"} en conciliación bancaria — ya tienes acceso completo para cargar productos y cobrar en tu Caja POS.
+          </span>
+          <a
+            href={getOfficialWhatsAppUrl(`Hola, acabo de activar mi comercio ${clientInfo?.company || ""} con referencia #${clientInfo?.subscription?.lastPaymentRef || clientInfo?.setupPaymentRef || ""}.`)}
+            target="_blank"
+            rel="noreferrer"
+            className="bg-slate-950 text-amber-300 px-3 py-1 rounded-lg text-[11px] font-black no-underline hover:bg-slate-900"
+          >
+            Agilizar por WhatsApp ↗
+          </a>
+        </div>
+      )}
       {currentUser?.isImpersonated && (
         <div className="bg-amber-500 text-violet-950 px-4 py-3 font-bold text-center flex items-center justify-center gap-4 text-sm shadow-md animate-pulse sticky top-0 z-50 border-b border-amber-600">
           <span>⚠️ MODO IMPERSONACIÓN ACTIVO: Estás controlando el panel de {currentUser.company}</span>
@@ -842,7 +978,7 @@ export const ClientDashboard = ({ db, setDb, currentUser, addProduct, addExpense
           <div className="flex items-center justify-between w-full md:w-auto">
             <div className="flex items-center gap-2">
               <span className="bg-white/20 p-2 rounded-xl text-white shadow-inner"><Store size={20} /></span>
-              <h1 className="font-black text-lg sm:text-xl tracking-tight text-white">{KFS_BRAND.productAcronym} Negocio</h1>
+              <h1 className="font-black text-lg sm:text-xl tracking-tight text-white">Axis Nitro · Mi Negocio</h1>
             </div>
 
             {/* Mobile Top Controls: Mode Switcher & Logout */}
@@ -1377,7 +1513,28 @@ export const ClientDashboard = ({ db, setDb, currentUser, addProduct, addExpense
               </div>
             )}
 
-            {/* HISTORIAL INTELIGENTE DE VENTAS & FILTROS RÁPIDOS */}
+            {/* HISTORIAL INTELIGENTE DE VENTAS & FILTROS RÁPIDOS + REPORTE CIERRE WHATSAPP */}
+            <div className="bg-gradient-to-r from-emerald-950 via-slate-900 to-violet-950 border border-emerald-500/30 rounded-3xl p-4 sm:p-5 text-white flex flex-col sm:flex-row items-start sm:items-center justify-between gap-3 shadow-lg">
+              <div>
+                <span className="text-[10px] font-black uppercase tracking-wider text-emerald-300 block">
+                  📲 Control Remoto para el Dueño
+                </span>
+                <h4 className="text-sm sm:text-base font-black text-white">
+                  Resumen Ejecutivo del Día a tu WhatsApp en 1 Clic
+                </h4>
+                <p className="text-xs text-slate-300 mt-0.5">
+                  Envía el corte exacto de ventas USD, Pago Móvil Bs. BCV, gastos, ganancia estimada y estado del cuadre ciego.
+                </p>
+              </div>
+              <button
+                type="button"
+                onClick={handleSendDailyWhatsAppSummary}
+                className="w-full sm:w-auto px-4 py-3 rounded-xl bg-emerald-500 hover:bg-emerald-400 text-slate-950 font-black text-xs uppercase tracking-wider cursor-pointer border-none shadow-md shrink-0 transition-transform active:scale-95"
+              >
+                📲 Enviar Cierre por WhatsApp
+              </button>
+            </div>
+
             <MerchantTransactionHistoryWidget
               transactions={myTransactions}
               bcvRate={currentBcvRate}
@@ -1405,10 +1562,6 @@ export const ClientDashboard = ({ db, setDb, currentUser, addProduct, addExpense
                   <img src={`https://api.qrserver.com/v1/create-qr-code/?size=150x150&data=${encodeURIComponent(getAppBaseUrl() + '/nitro/' + resolvedStoreSlug)}`} alt="QR Oficial Tienda" className="w-full h-full object-contain rounded-lg" />
                 </div>
               </div>
-            )}
-            
-            {interfaceMode === "pro" && (
-              <OracleInsightCard role="owner" clientId={clientInfo?.id || currentUser?.id} />
             )}
           </div>
         )}
@@ -1609,12 +1762,12 @@ export const ClientDashboard = ({ db, setDb, currentUser, addProduct, addExpense
                 <span className="font-black text-sm sm:text-base text-white text-center">🏷️ Cupones Promo</span>
               </button>
 
-              <div className="bg-white dark:bg-slate-900 border border-violet-100 dark:border-white/10 p-6 rounded-[2rem] shadow-xl shadow-violet-200/40 dark:shadow-black/30 hover:shadow-2xl hover:-translate-y-0.5 flex flex-col items-center justify-center gap-3.5 transition-all relative overflow-hidden">
-                <input type="file" accept=".csv" ref={fileInputRef} onChange={handleCSVUpload} className="hidden" />
+              <div className="bg-white dark:bg-slate-900 border border-violet-100 dark:border-white/10 p-6 rounded-[2rem] shadow-xl shadow-violet-200/40 dark:shadow-black/30 hover:shadow-2xl hover:-translate-y-0.5 flex flex-col items-center justify-center gap-2.5 transition-all relative overflow-hidden">
                 <div className="w-14 h-14 bg-emerald-50 dark:bg-emerald-500/15 rounded-full flex items-center justify-center border border-emerald-200 dark:border-emerald-500/30">
                   <DownloadCloud size={26} className="text-emerald-500" />
                 </div>
-                <button onClick={() => fileInputRef.current?.click()} className="font-black text-sm sm:text-base text-emerald-600 dark:text-emerald-400 hover:text-emerald-700 transition-colors cursor-pointer text-center leading-tight bg-transparent border-none">Importar CSV<br /><span className="text-[11px] font-bold text-slate-400">Desde Excel</span></button>
+                <button onClick={() => fileInputRef.current?.click()} className="font-black text-sm sm:text-base text-emerald-600 dark:text-emerald-400 hover:text-emerald-700 transition-colors cursor-pointer text-center leading-tight bg-transparent border-none">Importar Excel / CSV<br /><span className="text-[11px] font-bold text-slate-400">Carga Masiva</span></button>
+                <button type="button" onClick={handleDownloadSampleCSV} className="text-[10px] font-bold text-violet-600 dark:text-violet-300 underline bg-transparent border-none cursor-pointer">Descargar plantilla</button>
               </div>
 
               <button onClick={() => setShowTicketModal(true)} className="col-span-2 sm:col-span-1 bg-gradient-to-br from-violet-600 to-indigo-700 text-white p-6 rounded-[2rem] shadow-xl shadow-violet-600/30 border-none hover:shadow-2xl hover:-translate-y-0.5 flex flex-col items-center justify-center gap-3.5 transition-all relative overflow-hidden group cursor-pointer">
@@ -2604,6 +2757,23 @@ export const ClientDashboard = ({ db, setDb, currentUser, addProduct, addExpense
                   >
                     <Package size={14} className="stroke-[2.5]" />
                     {isImportingStarter ? "Cargando..." : "📦 Cargar +900 VE"}
+                  </button>
+                  <button 
+                    type="button"
+                    onClick={() => fileInputRef.current?.click()} 
+                    className="px-3.5 py-2 bg-slate-900 dark:bg-slate-800 hover:bg-slate-800 text-emerald-300 font-black text-xs rounded-xl transition-all shadow-md cursor-pointer border border-emerald-500/30 flex items-center gap-1.5"
+                    title="Subir tu lista de precios desde Excel (.csv separado por punto y coma o comas)"
+                  >
+                    <DownloadCloud size={14} />
+                    📥 Subir Excel / CSV
+                  </button>
+                  <button 
+                    type="button"
+                    onClick={handleDownloadSampleCSV} 
+                    className="px-3 py-2 bg-violet-50 dark:bg-violet-500/15 hover:bg-violet-100 text-violet-700 dark:text-violet-300 font-bold text-xs rounded-xl transition-all cursor-pointer border border-violet-200 dark:border-violet-500/30"
+                    title="Descargar plantilla de ejemplo para abrir en Excel"
+                  >
+                    📄 Plantilla
                   </button>
                   <button 
                     onClick={() => setShowAddModal(true)} 

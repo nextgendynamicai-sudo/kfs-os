@@ -23,6 +23,7 @@ import { KFSIoTEdgeConsole } from "../KFSIoTEdgeConsole";
 import { ScannerView } from "../ScannerView";
 
 import { FlowExpressCatalog } from "../FlowExpressCatalog";
+import { AxisNitroPOS } from "../AxisNitroPOS";
 import { BlindCashCountModal } from "../BlindCashCountModal";
 import { B2BSelfOnboarding } from "../B2BSelfOnboarding";
 import { DatabaseManagerWidget } from "../DatabaseManagerWidget";
@@ -68,6 +69,7 @@ const KREATEK_COLORS = {
 
 export const VendedorDashboard = ({ db, setDb, currentUser, addProduct, processPurchase, showToast, formatUSD, logout, approveOrder, rejectOrder, generateZReport, registerCrmExpress, triggerGhostTrap }: any) => {
   const { paySubscription } = useKFS() as any;
+  const [cashierMode, setCashierMode] = useState<"pos" | "turn">("pos");
   const [showAddModal, setShowAddModal] = useState(false);
   const [showScanner, setShowScanner] = useState(false);
   const videoRef = useRef<HTMLVideoElement>(null);
@@ -424,7 +426,38 @@ export const VendedorDashboard = ({ db, setDb, currentUser, addProduct, processP
             </button>
           </div>
           <div className="flex items-center gap-2">
-            <div className="bg-gradient-to-r from-amber-400 to-orange-500 px-2.5 py-1 rounded-lg flex items-center gap-1 shadow-sm" title="Axis Pts">
+            <div className="flex items-center bg-slate-900/90 p-0.5 rounded-xl border border-violet-500/30">
+              <button
+                type="button"
+                onClick={() => setCashierMode("pos")}
+                className={`px-2.5 py-1.5 rounded-lg text-[11px] font-black transition-all cursor-pointer border-none flex items-center gap-1 ${
+                  cashierMode === "pos"
+                    ? "bg-emerald-500 text-slate-950 shadow-sm"
+                    : "bg-transparent text-slate-300 hover:text-white"
+                }`}
+              >
+                <ShoppingCart size={12} />
+                <span>Caja POS</span>
+              </button>
+              <button
+                type="button"
+                onClick={() => setCashierMode("turn")}
+                className={`px-2.5 py-1.5 rounded-lg text-[11px] font-black transition-all cursor-pointer border-none flex items-center gap-1 ${
+                  cashierMode === "turn"
+                    ? "bg-violet-600 text-white shadow-sm"
+                    : "bg-transparent text-slate-300 hover:text-white"
+                }`}
+              >
+                <Package size={12} />
+                <span>Pedidos & Turno</span>
+                {myOrders.length > 0 && (
+                  <span className="bg-rose-500 text-white text-[9px] font-black px-1.5 rounded-full">
+                    {myOrders.length}
+                  </span>
+                )}
+              </button>
+            </div>
+            <div className="bg-gradient-to-r from-amber-400 to-orange-500 px-2.5 py-1 rounded-lg hidden sm:flex items-center gap-1 shadow-sm" title="Axis Pts">
               <span className="text-[9px] font-black text-orange-900 uppercase">Axis Pts</span>
               <span className="font-black text-white text-xs">{currentUser?.kfsPoints || 0}</span>
             </div>
@@ -434,8 +467,16 @@ export const VendedorDashboard = ({ db, setDb, currentUser, addProduct, processP
           </div>
         </div>
       </nav>
+      {cashierMode === "pos" ? (
+        <div className="pb-20">
+          <AxisNitroPOS
+            setView={() => setCashierMode("turn")}
+            initialMerchantId={currentUser?.clientId || currentUser?.merchantId}
+          />
+        </div>
+      ) : (
+      <>
       <div className="p-4 md:p-8 max-w-4xl mx-auto space-y-6 animate-fade-in">
-        <OracleInsightCard role="cashier" clientId={currentUser.clientId} />
 
         {networkState === "offline" && (
           <div className="bg-red-500/20 border border-red-500/50 rounded-2xl p-4 flex items-center justify-between animate-pulse">
@@ -840,31 +881,41 @@ export const VendedorDashboard = ({ db, setDb, currentUser, addProduct, processP
           </div>
         </div>
       )}
+      </>
+      )}
 
       {/* Mobile TabBar Navigation - PREMIUM GLASS CARDS */}
       <div className="md:hidden fixed bottom-0 inset-x-0 z-50 bg-slate-950/80 backdrop-blur-2xl border-t border-violet-500/20 shadow-[0_-10px_40px_rgba(15,23,42,0.6)] py-2 px-4 safe-pb">
         <div className="flex justify-around items-center gap-2">
           <button
-            onClick={() => window.scrollTo({ top: 0, behavior: 'smooth' })}
-            className="flex flex-col items-center justify-center min-w-[72px] px-3 py-2 rounded-2xl bg-white/10 hover:bg-white/15 border border-white/10 text-slate-300 hover:text-white cursor-pointer transition-all"
+            onClick={() => { setCashierMode("pos"); window.scrollTo({ top: 0, behavior: 'smooth' }); }}
+            className={`flex flex-col items-center justify-center min-w-[72px] px-3 py-2 rounded-2xl border cursor-pointer transition-all ${
+              cashierMode === "pos"
+                ? "bg-emerald-500/20 border-emerald-400/50 text-emerald-300"
+                : "bg-white/10 hover:bg-white/15 border-white/10 text-slate-300 hover:text-white"
+            }`}
           >
-            <Store size={20} className="text-violet-300 mb-1" />
-            <span className="text-[10px] font-extrabold tracking-tight">Inicio</span>
+            <ShoppingCart size={20} className="mb-1" />
+            <span className="text-[10px] font-extrabold tracking-tight">Caja POS</span>
           </button>
           
           <button
-            onClick={() => { setShowScanner(true); showToast("Cámara activada"); }}
+            onClick={() => { setCashierMode("turn"); setShowScanner(true); showToast("Cámara activada"); }}
             className="flex flex-col items-center justify-center text-white bg-gradient-to-r from-violet-600 to-indigo-600 w-14 h-14 rounded-2xl -mt-6 shadow-xl shadow-violet-600/50 border-2 border-violet-300 transition-transform active:scale-95 cursor-pointer"
           >
             <QrCode size={26} />
           </button>
 
           <button
-            onClick={() => window.scrollTo({ top: document.body.scrollHeight, behavior: 'smooth' })}
-            className="relative flex flex-col items-center justify-center min-w-[72px] px-3 py-2 rounded-2xl bg-white/10 hover:bg-white/15 border border-white/10 text-slate-300 hover:text-white cursor-pointer transition-all"
+            onClick={() => { setCashierMode("turn"); window.scrollTo({ top: 0, behavior: 'smooth' }); }}
+            className={`relative flex flex-col items-center justify-center min-w-[72px] px-3 py-2 rounded-2xl border cursor-pointer transition-all ${
+              cashierMode === "turn"
+                ? "bg-violet-600/30 border-violet-400/50 text-white"
+                : "bg-white/10 hover:bg-white/15 border-white/10 text-slate-300 hover:text-white"
+            }`}
           >
             <Package size={20} className="text-violet-300 mb-1" />
-            <span className="text-[10px] font-extrabold tracking-tight">Vender</span>
+            <span className="text-[10px] font-extrabold tracking-tight">Pedidos & Z</span>
             {myOrders.length > 0 && (
               <span className="absolute -top-2 -right-2 bg-red-500 text-white text-[9px] font-black px-1.5 py-0.2 rounded-full border border-slate-900 animate-pulse shadow-sm">
                 {myOrders.length}

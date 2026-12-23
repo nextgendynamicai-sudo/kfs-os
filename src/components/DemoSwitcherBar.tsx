@@ -4,6 +4,8 @@ import React, { useEffect, useState } from "react";
 import { usePathname } from "next/navigation";
 import { useKFS } from "../context/KFSContext";
 import { isS25UltraOfflineMode, deactivateS25UltraOfflineMode } from "../lib/deviceMode";
+import { setIndexedDBValue } from "../lib/indexedDB";
+import { DEMO_INDUSTRY_PRESETS, DemoIndustryKey } from "../config/demoIndustryPresets";
 import { KreatekLogo } from "./KreatekLogo";
 import {
   Store,
@@ -21,6 +23,9 @@ export function DemoSwitcherBar() {
   const pathname = usePathname() || "/";
   const {
     currentUser,
+    setCurrentUser,
+    setDb,
+    showToast,
     view,
     setView,
     loadDemoCommerce,
@@ -29,6 +34,7 @@ export function DemoSwitcherBar() {
   } = useKFS() as any;
 
   const [hasDemoSessionFlag, setHasDemoSessionFlag] = useState(false);
+  const [activeIndustry, setActiveIndustry] = useState<DemoIndustryKey>("bodegon");
 
   const isUserDemo = Boolean(
     isS25UltraOfflineMode() ||
@@ -45,6 +51,12 @@ export function DemoSwitcherBar() {
 
   useEffect(() => {
     if (typeof window === "undefined") return;
+    try {
+      const savedInd = localStorage.getItem("kfs_demo_industry") as DemoIndustryKey | null;
+      if (savedInd && DEMO_INDUSTRY_PRESETS[savedInd]) {
+        setActiveIndustry(savedInd);
+      }
+    } catch {}
     const params = new URLSearchParams(window.location.search);
     if (isUserDemo || params.get("demo") === "true" || pathname === "/s25") {
       try {
@@ -105,6 +117,49 @@ export function DemoSwitcherBar() {
         loadDemoCommerce?.("dueño");
       }
       setView?.(target);
+    }
+  };
+
+  const handleSwitchIndustry = (key: DemoIndustryKey) => {
+    const preset = DEMO_INDUSTRY_PRESETS[key];
+    if (!preset) return;
+    setActiveIndustry(key);
+    if (typeof window !== "undefined") {
+      try {
+        localStorage.setItem("kfs_demo_industry", key);
+      } catch {}
+      window.dispatchEvent(new CustomEvent("kfs-demo-industry-changed", { detail: key }));
+    }
+    if (setDb) {
+      setDb((prev: any) => {
+        const nextClients = (prev.clients || []).map((c: any) =>
+          c.id === "demo-comercio-kfs"
+            ? {
+                ...c,
+                company: preset.company,
+                storeSettings: { ...(c.storeSettings || {}), bioText: preset.bioText },
+              }
+            : c
+        );
+        const otherProducts = (prev.products || []).filter((p: any) => p.clientId !== "demo-comercio-kfs");
+        const nextDb = {
+          ...prev,
+          clients: nextClients,
+          products: [...otherProducts, ...preset.products],
+        };
+        setIndexedDBValue("kfs_os_db_prod", nextDb).catch(() => {});
+        return nextDb;
+      });
+    }
+    if (setCurrentUser && currentUser?.id === "demo-comercio-kfs") {
+      setCurrentUser({
+        ...currentUser,
+        company: preset.company,
+        storeSettings: { ...(currentUser.storeSettings || {}), bioText: preset.bioText },
+      });
+    }
+    if (showToast) {
+      showToast(`${preset.emoji} Ejemplo cambiado a: ${preset.company}`, "success");
     }
   };
 
@@ -219,7 +274,11 @@ export function DemoSwitcherBar() {
           {isOnMainApp && resetDemoCommerceData && (
             <button
               type="button"
-              onClick={() => resetDemoCommerceData()}
+              onClick={() => {
+                try { localStorage.setItem("kfs_demo_industry", "bodegon"); } catch {}
+                setActiveIndustry("bodegon");
+                resetDemoCommerceData();
+              }}
               className="p-1.5 rounded-lg bg-white/5 hover:bg-white/15 border border-white/10 text-slate-300 hover:text-white cursor-pointer transition-colors"
               title="Reiniciar datos de prueba del Demo"
             >
@@ -237,6 +296,31 @@ export function DemoSwitcherBar() {
             <span className="hidden sm:inline">Salir</span>
           </button>
         </div>
+      </div>
+
+      {/* Selector Rápido de Rubro en Vivo (Para que cualquier comerciante vea su propio tipo de negocio) */}
+      <div className="max-w-7xl mx-auto flex items-center gap-1.5 overflow-x-auto no-scrollbar pt-1.5 mt-1 border-t border-white/10">
+        <span className="text-[10px] font-black uppercase tracking-wider text-slate-400 shrink-0 mr-1">
+          Rubro:
+        </span>
+        {(Object.values(DEMO_INDUSTRY_PRESETS) as any[]).map((ind) => {
+          const selected = activeIndustry === ind.key;
+          return (
+            <button
+              key={ind.key}
+              type="button"
+              onClick={() => handleSwitchIndustry(ind.key)}
+              className={`inline-flex items-center gap-1 px-2.5 py-1 rounded-full text-[11px] font-bold whitespace-nowrap cursor-pointer transition-all border ${
+                selected
+                  ? "bg-emerald-500/20 border-emerald-400 text-emerald-200 font-black"
+                  : "bg-white/5 hover:bg-white/10 border-white/10 text-slate-300 hover:text-white"
+              }`}
+            >
+              <span>{ind.emoji}</span>
+              <span>{ind.shortLabel}</span>
+            </button>
+          );
+        })}
       </div>
     </div>
   );

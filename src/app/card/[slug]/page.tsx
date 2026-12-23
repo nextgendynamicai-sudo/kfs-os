@@ -10,6 +10,7 @@ import { QRCodeSVG } from "qrcode.react";
 import { useKFS } from "../../../context/KFSContext";
 import { initialDB } from "../../../config/initialDB";
 import { DEMO_COMMERCE_CLIENT } from "../../../config/demoCommerceDB";
+import { DEMO_INDUSTRY_PRESETS, DemoIndustryKey } from "../../../config/demoIndustryPresets";
 
 export default function DigitalBusinessCardPage() {
   const params = useParams();
@@ -18,6 +19,7 @@ export default function DigitalBusinessCardPage() {
 
   const [copiedField, setCopiedField] = useState<string | null>(null);
   const [showQrModal, setShowQrModal] = useState(false);
+  const [demoIndustry, setDemoIndustry] = useState<DemoIndustryKey>("bodegon");
 
   // Resolver comercio (incluyendo Demo Oficial Bodegón Gourmet Caracas sin requerir sesión previa)
   const isDemoCard =
@@ -26,6 +28,20 @@ export default function DigitalBusinessCardPage() {
     slug === "demo-comercio-kfs" ||
     slug === "demo";
 
+  useEffect(() => {
+    if (!isDemoCard || typeof window === "undefined") return;
+    try {
+      const saved = localStorage.getItem("kfs_demo_industry") as DemoIndustryKey | null;
+      if (saved && DEMO_INDUSTRY_PRESETS[saved]) setDemoIndustry(saved);
+    } catch {}
+    const onInd = (ev: any) => {
+      const k = ev?.detail as DemoIndustryKey;
+      if (k && DEMO_INDUSTRY_PRESETS[k]) setDemoIndustry(k);
+    };
+    window.addEventListener("kfs-demo-industry-changed", onInd);
+    return () => window.removeEventListener("kfs-demo-industry-changed", onInd);
+  }, [isDemoCard]);
+
   const client = isDemoCard
     ? DEMO_COMMERCE_CLIENT
     : ((db?.clients || initialDB.clients || []).find((c: any) => {
@@ -33,9 +49,10 @@ export default function DigitalBusinessCardPage() {
         return s === slug || c.id === slug;
       }) || initialDB.clients[0]);
 
+  const activeDemoPreset = isDemoCard ? DEMO_INDUSTRY_PRESETS[demoIndustry] : null;
   const storeSettings = client.storeSettings || {};
   const themeColor = storeSettings.themeColor || "#7C3AED";
-  const companyName = client.company || client.name || "Axis Nitro Store";
+  const companyName = activeDemoPreset?.company || client.company || client.name || "Axis Nitro Store";
   const ownerName = client.name || companyName;
   const phone = client.phone || client.paymentMethods?.pagoMovilPhone || "+58 412 0000000";
   const rifOrId =
@@ -48,7 +65,7 @@ export default function DigitalBusinessCardPage() {
     client.paymentMethods?.pagoMovilBank ||
     client.paymentMethods?.pagoMovil?.bank ||
     "Banesco (0134)";
-  const bio = storeSettings.bioText || "Negocio verificado en la red comercial Axis Nitro & KFS OS.";
+  const bio = activeDemoPreset?.bioText || storeSettings.bioText || "Negocio verificado en la red comercial Axis Nitro & KFS OS.";
   const logoUrl = storeSettings.profilePicUrl || client.avatar || "https://cdn-icons-png.flaticon.com/512/3063/3063822.png";
   const coverUrl = storeSettings.coverPhotoUrl || "https://images.unsplash.com/photo-1556742049-0a67e55722c0?w=1200&auto=format&fit=crop&q=60";
   const storeUrl = typeof window !== "undefined" ? `${window.location.origin}/nitro/${slug}` : `https://axisnitro.store/nitro/${slug}`;

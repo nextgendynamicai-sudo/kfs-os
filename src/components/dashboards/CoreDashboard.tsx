@@ -892,7 +892,7 @@ export const CoreDashboard = ({ db, setDb, approvePromotora, rejectPromotora, se
               <div className="bg-white shadow-xl shadow-violet-200/50 border border-violet-100 text-violet-950 p-8 rounded-[2rem] relative overflow-hidden">
                 <div className="relative z-10">
                   <p className="text-emerald-600 text-xs font-black uppercase tracking-widest mb-2 flex items-center gap-2"><DollarSign size={14} className="text-emerald-500" /> Ganancia Neta {KFS_BRAND.productAcronym}</p>
-                  <h2 className="text-5xl font-black mb-1 text-emerald-500">{formatEUR(db.kreatekCore?.netEarningsEUR || 0)}</h2>
+                  <h2 className="text-5xl font-black mb-1 text-emerald-500">{formatUSD(db.kreatekCore?.netEarningsEUR || 0)}</h2>
                   <p className="text-xs text-slate-500 mt-2">Libre de pago a promotoras y fondos.</p>
                 </div>
                 <Activity size={100} className="absolute -right-10 -bottom-10 text-emerald-50" />
@@ -921,7 +921,7 @@ export const CoreDashboard = ({ db, setDb, approvePromotora, rejectPromotora, se
               <div className="bg-white shadow-xl shadow-violet-200/50 border border-violet-100 text-violet-950 p-8 rounded-[2rem] flex flex-col justify-center relative overflow-hidden">
                 <div className="relative z-10">
                   <p className="text-violet-600 text-xs font-black uppercase tracking-widest mb-2">Fondo Publicidad {KFS_BRAND.productAcronym}</p>
-                  <h2 className="text-5xl font-black text-violet-950">{formatEUR(db.kreatekCore?.adBudgetEUR || 0)}</h2>
+                  <h2 className="text-5xl font-black text-violet-950">{formatUSD(db.kreatekCore?.adBudgetEUR || 0)}</h2>
                   <p className="text-xs text-slate-500 mt-2">Fondo sugerido para inyección días 13-17 y 28-2.</p>
                 </div>
               </div>
@@ -1020,8 +1020,8 @@ export const CoreDashboard = ({ db, setDb, approvePromotora, rejectPromotora, se
                             <span className="bg-yellow-100 text-yellow-700 text-[10px] font-black px-2 py-1 rounded-full uppercase tracking-wider">Pendiente</span>
                           ) : (
                             <div>
-                              <span className="font-black text-violet-950 block">{p.setups || 0} Setups</span>
-                              <span className="font-black text-emerald-500 block">{formatEUR(p.earningsEUR || 0)}</span>
+                              <span className="font-black text-violet-950 block">{p.setups || 0} Comercios</span>
+                              <span className="font-black text-emerald-500 block">{formatUSD(p.earningsEUR || p.walletBalanceUSD || 0)}</span>
                             </div>
                           )}
                         </td>

@@ -127,11 +127,11 @@ export const PromotoraDashboard = ({ db, setDb, currentUser, registerClient, upg
         <div className="flex justify-between items-center mb-6">
           <div className="flex items-center gap-2">
             <span className="bg-white/20 p-2 rounded-xl text-violet-300"><CheckCircle size={20} /></span>
-            <h1 className="font-black text-xl tracking-tight text-white">{KFS_BRAND.productAcronym} Promotora</h1>
+            <h1 className="font-black text-xl tracking-tight text-white">Axis Nitro · Promotora</h1>
           </div>
           <div className="flex items-center gap-2">
-              <div className="bg-gradient-to-r from-amber-400 to-orange-500 px-3 py-1.5 rounded-xl flex items-center gap-1.5 shadow-sm border border-orange-300/50" title="Billetera KFS Points">
-                <span className="text-[10px] font-black uppercase tracking-wider text-orange-900">K-Pts</span>
+              <div className="bg-gradient-to-r from-amber-400 to-orange-500 px-3 py-1.5 rounded-xl flex items-center gap-1.5 shadow-sm border border-orange-300/50" title="Billetera Axis Points">
+                <span className="text-[10px] font-black uppercase tracking-wider text-orange-900">Axis Pts</span>
                 <span className="font-black text-white text-sm">{currentUser?.kfsPoints || 0}</span>
               </div>
               <button onClick={logout} className="p-2 bg-white/10 rounded-xl hover:bg-red-500 transition-colors cursor-pointer text-white">
@@ -152,8 +152,6 @@ export const PromotoraDashboard = ({ db, setDb, currentUser, registerClient, upg
       </div>
 
       <div className="p-4 md:p-8 max-w-5xl mx-auto -mt-6 relative z-20 flex flex-col gap-8 animate-fade-in">
-        <OracleInsightCard role="promoter" data={{ inactiveNode: myClients[0]?.company || 'N/A', remainingPioneerNodes: 100 - (db.clients?.length || 0) }} />
-
         {/* BANNER PRINCIPAL DE ARSENAL DE VENTAS Y ALTA RÁPIDA */}
         <div className="bg-gradient-to-r from-amber-500 via-orange-500 to-rose-600 rounded-[2.5rem] p-6 md:p-8 text-slate-950 shadow-2xl shadow-amber-500/20 border border-amber-400 flex flex-col md:flex-row items-center justify-between gap-6 animate-fade-in">
           <div className="space-y-2 text-center md:text-left">
@@ -277,7 +275,7 @@ export const PromotoraDashboard = ({ db, setDb, currentUser, registerClient, upg
                 href="/axis/nitro-setup"
                 className="bg-black text-white px-6 py-3 rounded-2xl font-black text-sm hover:scale-105 transition-transform cursor-pointer shadow-lg shadow-black/10 no-underline text-center"
               >
-                Activar Nodo Nitro
+                Crear Tienda Online
               </a>
             </div>
             <ReferralLinksWidget userId={currentUser.id} showToast={showToast} />
@@ -285,12 +283,12 @@ export const PromotoraDashboard = ({ db, setDb, currentUser, registerClient, upg
             <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
               <div className="bg-white text-violet-950 p-8 rounded-[2rem] shadow-xl shadow-violet-200/50 border border-violet-100 relative overflow-hidden flex flex-col">
                 <div className="relative z-10">
-                  <p className="text-violet-600 text-xs font-black uppercase tracking-widest mb-2 flex items-center gap-2"><CreditCard size={14} className="text-emerald-500" /> Regalías Liquidadas (BOS)</p>
-                  <h2 className="text-5xl font-black mb-1 text-emerald-600">{formatEUR(myPromotoraData?.passiveEarningsEUR || 0)}</h2>
-                  <p className="text-xs text-slate-500 mt-2">Modelo Revenue Share (20%)</p>
-                  {(myPromotoraData?.passiveEarningsEUR || 0) > 0 && (
+                  <p className="text-violet-600 text-xs font-black uppercase tracking-widest mb-2 flex items-center gap-2"><CreditCard size={14} className="text-emerald-500" /> Comisiones y Regalías (USD)</p>
+                  <h2 className="text-5xl font-black mb-1 text-emerald-600">{formatUSD(myPromotoraData?.passiveEarningsEUR || myPromotoraData?.walletBalanceUSD || 0)}</h2>
+                  <p className="text-xs text-slate-500 mt-2">50% mensual recurrente + 20% regalías de red</p>
+                  {((myPromotoraData?.passiveEarningsEUR || myPromotoraData?.walletBalanceUSD || 0) > 0) && (
                     <button onClick={() => setShowPayoutModal(true)} className="w-full bg-violet-600 text-white py-3 rounded-xl font-bold text-sm hover:scale-[1.02] transition-transform cursor-pointer shadow-lg shadow-violet-600/30 flex justify-center items-center gap-2 mt-4">
-                      <CheckCircle size={18} /> Solicitar Retiro
+                      <CheckCircle size={18} /> Solicitar Retiro en USD / Bs. BCV
                     </button>
                   )}
                 </div>
@@ -299,9 +297,9 @@ export const PromotoraDashboard = ({ db, setDb, currentUser, registerClient, upg
 
               <div className="bg-white text-violet-950 p-8 rounded-[2rem] shadow-xl shadow-violet-200/50 border border-violet-100 relative overflow-hidden flex flex-col">
                 <div className="relative z-10">
-                  <p className="text-violet-600 text-xs font-black uppercase tracking-widest mb-2 flex items-center gap-2"><CheckCircle size={14} className="text-violet-400" /> Nodos Captados</p>
+                  <p className="text-violet-600 text-xs font-black uppercase tracking-widest mb-2 flex items-center gap-2"><CheckCircle size={14} className="text-violet-400" /> Comercios Afiliados</p>
                   <h2 className="text-5xl font-black mb-1 text-violet-950">{myPromotoraData?.setups || 0}</h2>
-                  <p className="text-xs text-slate-500 mt-2">Comercios afiliados activos</p>
+                  <p className="text-xs text-slate-500 mt-2">Comercios activos en tu cartera</p>
                 </div>
                 <Users size={100} className="absolute -right-10 -bottom-10 text-violet-50" />
               </div>
@@ -788,9 +786,9 @@ export const PromotoraDashboard = ({ db, setDb, currentUser, registerClient, upg
 
       {showPayoutModal && (
         <PayoutModal
-          maxAmount={myPromotoraData?.passiveEarningsEUR || 0}
-          currency="EUR"
-          formatMoney={formatEUR}
+          maxAmount={myPromotoraData?.passiveEarningsEUR || myPromotoraData?.walletBalanceUSD || 0}
+          currency="USD"
+          formatMoney={formatUSD}
           onCancel={() => setShowPayoutModal(false)}
           onConfirm={(amount: number, details: string) => {
             settlePromotoraEarnings(currentUser.id);

@@ -1,6 +1,6 @@
 "use client";
 
-import React from "react";
+import React, { useState } from "react";
 import {
   Camera,
   ShoppingCart,
@@ -19,13 +19,10 @@ import {
   DownloadCloud,
   Terminal,
   Truck,
-  Briefcase,
-  FileText,
   Check,
   ArrowUpRight,
   WifiOff,
   Gift,
-  Database,
   Layers,
   Sparkles,
   Cpu,
@@ -33,14 +30,127 @@ import {
   ScanBarcode,
   MonitorSmartphone,
   Tag,
+  ChevronDown,
+  Search,
+  FileSpreadsheet,
 } from "lucide-react";
 import { KFS_BRAND } from "../../config/brandConfig";
 import { KreatekLogo } from "../KreatekLogo";
 import { useKFS } from "../../context/KFSContext";
 import { PioneerOfferBanner } from "../PioneerOfferBanner";
 
+const LANDING_SAMPLE_PRODUCTS = [
+  { barcode: "7591006000016", name: "Harina P.A.N. Maíz Blanco (1kg)", brand: "Alimentos Polar", priceUSD: 1.25 },
+  { barcode: "7591005000574", name: "Margarina Mavesa Tradicional (500g)", brand: "Alimentos Polar", priceUSD: 1.80 },
+  { barcode: "7591007000015", name: "Arroz Mary Tradicional Superior (1kg)", brand: "Alimentos Mary", priceUSD: 1.35 },
+  { barcode: "7591016000112", name: "Bebida Achocolatada Toddy (400g)", brand: "Alimentos Polar", priceUSD: 4.50 },
+  { barcode: "7591091000083", name: "Mayonesa Mavesa (445g)", brand: "Alimentos Polar", priceUSD: 3.10 },
+  { barcode: "7591002000141", name: "Malta Polar Retornable / Lata (355ml)", brand: "Cervecería Polar", priceUSD: 0.95 },
+];
+
+const LANDING_FAQS = [
+  {
+    q: "¿Cuándo aplica exactamente la comisión de red del 5% → 3%?",
+    a: "Tus cobros directos en efectivo, punto de venta y mostrador local son 100% tuyos sin descuento. La comisión del 5% aplica únicamente a transacciones digitales procesadas por la red Axis Nitro / canje de Axis Points, y baja al 3% permanente de por vida apenas 50 clientes escanean tu QR de mostrador.",
+  },
+  {
+    q: "¿Qué diferencia hay entre el plan de $30/mes y el de $20/mes?",
+    a: "El plan Todo Incluido ($30 USD/mes) trae Caja POS física offline/online, Kiosko de Autoservicio, Cuadre de Caja a Ciegas, Cierres Z, Impresora Fiscal SENIAT, Nómina, Tienda Web, Tarjeta NFC y Delivery GPS. El plan Solo Digital ($20 USD/mes) está pensado para tiendas online o por Instagram/WhatsApp que aún no tienen caja física.",
+  },
+  {
+    q: "¿Debo comprar computadoras nuevas, lectores o equipos especiales?",
+    a: "No ($0 en hardware obligatorio). Axis Nitro funciona en cualquier celular Android, iPhone, tablet o computadora actual, y usa la cámara de tu teléfono como lector de códigos de barra o acepta cualquier lector USB/Bluetooth que ya tengas.",
+  },
+  {
+    q: "¿Qué pasa si se va el internet o la luz en el local?",
+    a: "Tu Caja POS sigue facturando al 100% sin internet desde el celular o tablet (con batería propia), calcula los precios en Bolívares e IGTF sin errores, guarda cada venta en la memoria cifrada del equipo y sincroniza todo automáticamente al volver la conexión.",
+  },
+  {
+    q: "Tengo cientos de productos en Excel, ¿debo cargarlos uno por uno?",
+    a: "No. Ya incluimos +900 productos venezolanos con sus códigos de barra listos para importar en 1 clic, y además puedes subir tu propio archivo Excel / CSV (compatible con formato en español) para cargar cientos de productos en segundos.",
+  },
+  {
+    q: "¿En cuánto tiempo queda activa mi tienda después de pagar?",
+    a: "De inmediato. Apenas registras tu comercio y el comprobante del primer mes ($30 o $20 USD por Pago Móvil BCV, Zinli o Binance Pay), entras directo a tu panel para cargar productos, personalizar tu tienda web y abrir tu Caja POS mientras conciliamos la referencia.",
+  },
+];
+
 export const LandingPageView = ({ setView }: any) => {
-  const { loadDemoCommerce, handleLogin } = useKFS() as any;
+  const { loadDemoCommerce, handleLogin, rates, queryGlobalBarcode } = useKFS() as any;
+  const liveBcvRate = Number(rates?.USD) > 0 ? Number(rates.USD) : 948.46;
+
+  // Mini-probador interactivo en portada
+  const [testerTab, setTesterTab] = useState<"vuelto" | "barcode">("vuelto");
+  const [billTotalUSD, setBillTotalUSD] = useState("13.40");
+  const [cashReceivedUSD, setCashReceivedUSD] = useState("20");
+  const [changeCashUSD, setChangeCashUSD] = useState("5");
+  const [barcodeInput, setBarcodeInput] = useState("");
+  const [barcodeResult, setBarcodeResult] = useState<any>(LANDING_SAMPLE_PRODUCTS[0]);
+  const [isSearchingCode, setIsSearchingCode] = useState(false);
+  const [openFaq, setOpenFaq] = useState<number | null>(0);
+
+  const launchOnboarding = (plan: "full" | "digital" = "full") => {
+    if (typeof window !== "undefined") {
+      try {
+        localStorage.setItem("kfs_selected_plan", plan);
+      } catch {}
+    }
+    setView("b2b-onboarding");
+  };
+
+  const handleBarcodeSearch = async (queryText?: string) => {
+    const q = (queryText ?? barcodeInput).trim();
+    if (!q) return;
+    const localMatch = LANDING_SAMPLE_PRODUCTS.find(
+      (p) => p.barcode === q || p.name.toLowerCase().includes(q.toLowerCase())
+    );
+    if (localMatch) {
+      setBarcodeResult(localMatch);
+      return;
+    }
+    if (/^\d{8,14}$/.test(q)) {
+      setIsSearchingCode(true);
+      try {
+        if (typeof queryGlobalBarcode === "function") {
+          const found = await queryGlobalBarcode(q);
+          if (found) {
+            setBarcodeResult({
+              barcode: q,
+              name: found.name,
+              brand: found.brand || "Catálogo Maestro VE",
+              priceUSD: Number(found.priceUSD) || 1.5,
+            });
+            setIsSearchingCode(false);
+            return;
+          }
+        }
+        const res = await fetch(`/api/barcode/${encodeURIComponent(q)}`);
+        const data = await res.json();
+        if (data?.found && data?.product) {
+          setBarcodeResult({
+            barcode: data.product.barcode || q,
+            name: data.product.name,
+            brand: data.product.brand || "Catálogo Maestro VE",
+            priceUSD: Number(data.product.priceUSD) || 1.5,
+          });
+        } else {
+          setBarcodeResult({ notFound: true, query: q });
+        }
+      } catch {
+        setBarcodeResult({ notFound: true, query: q });
+      } finally {
+        setIsSearchingCode(false);
+      }
+    } else {
+      setBarcodeResult({ notFound: true, query: q });
+    }
+  };
+
+  const parsedTotalCents = Math.max(0, Math.round((parseFloat(billTotalUSD) || 0) * 100));
+  const parsedReceivedCents = Math.max(0, Math.round((parseFloat(cashReceivedUSD) || 0) * 100));
+  const totalChangeCents = Math.max(0, parsedReceivedCents - parsedTotalCents);
+  const cashChangeGivenCents = Math.min(totalChangeCents, Math.max(0, Math.round((parseFloat(changeCashUSD) || 0) * 100)));
+  const remainingChangeBs = ((totalChangeCents - cashChangeGivenCents) / 100) * liveBcvRate;
 
   const launchLiveDemo = (targetView: string = "client") => {
     if (loadDemoCommerce) {
@@ -78,9 +188,9 @@ export const LandingPageView = ({ setView }: any) => {
     },
     {
       icon: Shield,
-      badge: "Control Anti-Fuga",
-      title: "Arqueo Ciego de Caja y Cierres X/Z",
-      desc: "El cajero declara el efectivo y lotes contados sin ver el monto esperado por el sistema. Detecta sobrantes o faltantes al centavo en cada turno.",
+      badge: "Control Anti-Faltantes",
+      title: "Cuadre de Caja a Ciegas y Cierres Diarios Z",
+      desc: "El cajero cuenta y escribe su efectivo sin ver cuánto espera el sistema, detectando faltantes al centavo y enviándote el resumen diario por WhatsApp.",
       actionLabel: "Auditar Cierre Demo →",
       onAction: () => launchLiveDemo("client"),
     },
@@ -141,12 +251,12 @@ export const LandingPageView = ({ setView }: any) => {
       actionLabel: "Descargar App / PWA ↗",
     },
     {
-      icon: Terminal,
-      badge: "Velocidad Senior",
-      title: "Comandos Rápidos Ctrl+K y Modo Mostrador",
-      desc: "Alterna entre el Modo Mostrador (4 botones gigantes a prueba de errores para horas pico) y el Modo Gerencial con búsqueda instantánea Ctrl+K.",
-      actionLabel: null,
-      onAction: null,
+      icon: FileSpreadsheet,
+      badge: "Migración en 1 Clic",
+      title: "Importador Masivo desde Excel / CSV",
+      desc: "Sube tu lista de precios actual desde Excel en español o importa en un toque los +900 productos venezolanos con sus fotos y códigos de barra.",
+      actionLabel: "Probar en Panel Demo →",
+      onAction: () => launchLiveDemo("client"),
     },
   ];
 
@@ -174,16 +284,28 @@ export const LandingPageView = ({ setView }: any) => {
         {/* Desktop Quick Navigation */}
         <div className="hidden lg:flex items-center gap-5 text-xs font-black text-slate-600 dark:text-slate-300">
           <button
+            onClick={() => document.getElementById("probador-vivo")?.scrollIntoView({ behavior: "smooth" })}
+            className="hover:text-violet-600 dark:hover:text-violet-300 transition-colors cursor-pointer bg-transparent border-none"
+          >
+            Probador BCV
+          </button>
+          <button
             onClick={() => document.getElementById("arsenal")?.scrollIntoView({ behavior: "smooth" })}
             className="hover:text-violet-600 dark:hover:text-violet-300 transition-colors cursor-pointer bg-transparent border-none"
           >
             12 Módulos
           </button>
           <button
-            onClick={() => document.getElementById("comparativa")?.scrollIntoView({ behavior: "smooth" })}
+            onClick={() => document.getElementById("pricing")?.scrollIntoView({ behavior: "smooth" })}
             className="hover:text-violet-600 dark:hover:text-violet-300 transition-colors cursor-pointer bg-transparent border-none"
           >
-            Comparativa
+            Precios ($30/$20)
+          </button>
+          <button
+            onClick={() => document.getElementById("faq")?.scrollIntoView({ behavior: "smooth" })}
+            className="hover:text-violet-600 dark:hover:text-violet-300 transition-colors cursor-pointer bg-transparent border-none"
+          >
+            Preguntas
           </button>
           <a
             href="/beneficios"
@@ -207,7 +329,7 @@ export const LandingPageView = ({ setView }: any) => {
             ⚡ Demo Vivo
           </button>
           <button
-            onClick={() => setView("b2b-onboarding")}
+            onClick={() => launchOnboarding("full")}
             className="inline-flex items-center gap-1 text-[11px] sm:text-xs font-black text-violet-700 dark:text-amber-300 hover:text-violet-900 bg-violet-50 dark:bg-amber-500/15 hover:bg-violet-100 border border-violet-200/70 dark:border-amber-500/30 px-2.5 sm:px-3.5 py-2 rounded-xl transition-all cursor-pointer shadow-sm"
           >
             🔥 <span className="hidden md:inline">Oferta</span> $30/$20
@@ -259,7 +381,7 @@ export const LandingPageView = ({ setView }: any) => {
               <Sparkles size={18} className="text-amber-300 animate-pulse" /> ⚡ Probar Demo en Vivo (1 Clic)
             </button>
             <button
-              onClick={() => setView("b2b-onboarding")}
+              onClick={() => launchOnboarding("full")}
               className="bg-violet-600 hover:bg-violet-700 text-white px-6 sm:px-7 py-3.5 sm:py-4 rounded-xl font-black text-sm sm:text-base hover:scale-[1.03] active:scale-95 transition-all shadow-xl shadow-violet-600/30 cursor-pointer flex items-center justify-center gap-2 border-none"
             >
               <Zap size={18} /> Activar Mi Negocio ($30 / $20)
@@ -337,6 +459,190 @@ export const LandingPageView = ({ setView }: any) => {
               <p className="text-[10px] sm:text-xs font-bold text-slate-500 dark:text-slate-400">Tienda Activa</p>
             </div>
           </div>
+        </div>
+      </section>
+
+      {/* Mini-Probador Interactivo en Vivo (Valor Instantáneo en 5 Segundos) */}
+      <section id="probador-vivo" className="py-10 sm:py-14 px-4 sm:px-10 max-w-6xl mx-auto">
+        <div className="bg-slate-950 text-white rounded-[2.5rem] p-6 sm:p-9 border border-violet-500/40 shadow-2xl relative overflow-hidden">
+          <div className="flex flex-col md:flex-row md:items-center justify-between gap-4 pb-6 border-b border-white/10">
+            <div>
+              <span className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-emerald-500/15 border border-emerald-500/30 text-emerald-300 text-[11px] font-black uppercase tracking-wider mb-2">
+                ⚡ Pruébalo Aquí Mismo · Tasa BCV Hoy: Bs. {liveBcvRate.toFixed(2)}
+              </span>
+              <h2 className="text-xl sm:text-3xl font-black tracking-tight text-white">
+                Mira qué tan rápido resuelve tu cobro diario
+              </h2>
+            </div>
+
+            <div className="flex bg-slate-900 p-1 rounded-2xl border border-white/10 shrink-0">
+              <button
+                type="button"
+                onClick={() => setTesterTab("vuelto")}
+                className={`px-3.5 py-2 rounded-xl text-xs font-black transition-all cursor-pointer border-none flex items-center gap-1.5 ${
+                  testerTab === "vuelto"
+                    ? "bg-amber-500 text-slate-950 shadow-md"
+                    : "bg-transparent text-slate-300 hover:text-white"
+                }`}
+              >
+                <Calculator size={14} /> Vuelto Mixto USD + Bs.
+              </button>
+              <button
+                type="button"
+                onClick={() => setTesterTab("barcode")}
+                className={`px-3.5 py-2 rounded-xl text-xs font-black transition-all cursor-pointer border-none flex items-center gap-1.5 ${
+                  testerTab === "barcode"
+                    ? "bg-violet-600 text-white shadow-md"
+                    : "bg-transparent text-slate-300 hover:text-white"
+                }`}
+              >
+                <ScanBarcode size={14} /> +900 Códigos VE
+              </button>
+            </div>
+          </div>
+
+          {testerTab === "vuelto" ? (
+            <div className="grid grid-cols-1 lg:grid-cols-12 gap-6 pt-6 items-center">
+              <div className="lg:col-span-7 grid grid-cols-1 sm:grid-cols-3 gap-3.5">
+                <div className="bg-slate-900/90 border border-white/10 rounded-2xl p-4">
+                  <label className="text-[11px] font-bold text-slate-400 uppercase block mb-1">Total de la Cuenta ($)</label>
+                  <input
+                    type="number"
+                    step="0.01"
+                    value={billTotalUSD}
+                    onChange={(e) => setBillTotalUSD(e.target.value)}
+                    className="w-full bg-slate-950 border border-violet-500/40 rounded-xl px-3 py-2.5 text-lg font-black font-mono text-white focus:outline-none focus:border-amber-400"
+                  />
+                  <span className="text-[11px] text-slate-400 font-mono mt-1.5 block">
+                    = Bs. {((parsedTotalCents / 100) * liveBcvRate).toLocaleString("es-VE", { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
+                  </span>
+                </div>
+                <div className="bg-slate-900/90 border border-white/10 rounded-2xl p-4">
+                  <label className="text-[11px] font-bold text-slate-400 uppercase block mb-1">Cliente Paga Billete ($)</label>
+                  <input
+                    type="number"
+                    step="1"
+                    value={cashReceivedUSD}
+                    onChange={(e) => setCashReceivedUSD(e.target.value)}
+                    className="w-full bg-slate-950 border border-emerald-500/40 rounded-xl px-3 py-2.5 text-lg font-black font-mono text-emerald-400 focus:outline-none focus:border-emerald-400"
+                  />
+                  <div className="flex gap-1.5 mt-2">
+                    {["10", "20", "50", "100"].map((b) => (
+                      <button
+                        key={b}
+                        type="button"
+                        onClick={() => setCashReceivedUSD(b)}
+                        className="flex-1 py-1 rounded-lg bg-white/5 hover:bg-white/15 text-[11px] font-mono font-bold text-slate-200 border border-white/10 cursor-pointer"
+                      >
+                        ${b}
+                      </button>
+                    ))}
+                  </div>
+                </div>
+                <div className="bg-slate-900/90 border border-white/10 rounded-2xl p-4">
+                  <label className="text-[11px] font-bold text-slate-400 uppercase block mb-1">Entregas en Efectivo ($)</label>
+                  <input
+                    type="number"
+                    step="1"
+                    value={changeCashUSD}
+                    onChange={(e) => setChangeCashUSD(e.target.value)}
+                    className="w-full bg-slate-950 border border-amber-500/40 rounded-xl px-3 py-2.5 text-lg font-black font-mono text-amber-300 focus:outline-none focus:border-amber-400"
+                  />
+                  <span className="text-[11px] text-slate-400 mt-1.5 block">
+                    Vuelto total: ${(totalChangeCents / 100).toFixed(2)} USD
+                  </span>
+                </div>
+              </div>
+
+              <div className="lg:col-span-5 bg-gradient-to-br from-violet-900/60 to-emerald-950/60 border border-emerald-400/40 rounded-3xl p-5 flex flex-col justify-between gap-3">
+                <div>
+                  <span className="text-[11px] font-black uppercase tracking-wider text-emerald-300 block">
+                    ✓ Resto Exacto a Enviar por Pago Móvil (BCV)
+                  </span>
+                  <p className="text-3xl sm:text-4xl font-black font-mono text-white mt-1">
+                    Bs. {remainingChangeBs.toLocaleString("es-VE", { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
+                  </p>
+                  <p className="text-xs text-slate-300 mt-1">
+                    Entregas <strong>${(cashChangeGivenCents / 100).toFixed(2)} USD en billete</strong> +{" "}
+                    <strong>${((totalChangeCents - cashChangeGivenCents) / 100).toFixed(2)} USD en Pago Móvil</strong> sin errores de centavos.
+                  </p>
+                </div>
+                <button
+                  type="button"
+                  onClick={() => launchLiveDemo("axis_nitro_pos")}
+                  className="w-full py-3 rounded-xl bg-emerald-500 hover:bg-emerald-400 text-slate-950 font-black text-xs uppercase tracking-wider cursor-pointer border-none transition-all"
+                >
+                  Abrir Caja POS Completa en Vivo →
+                </button>
+              </div>
+            </div>
+          ) : (
+            <div className="grid grid-cols-1 lg:grid-cols-12 gap-6 pt-6 items-center">
+              <div className="lg:col-span-7 space-y-3">
+                <div className="flex gap-2">
+                  <div className="relative flex-1">
+                    <Search size={16} className="absolute left-3.5 top-3.5 text-slate-400" />
+                    <input
+                      type="text"
+                      value={barcodeInput}
+                      onChange={(e) => setBarcodeInput(e.target.value)}
+                      onKeyDown={(e) => e.key === "Enter" && handleBarcodeSearch()}
+                      placeholder="Escribe Harina PAN, Mavesa o un código EAN (ej. 7591006000016)..."
+                      className="w-full bg-slate-900 border border-white/15 rounded-xl pl-10 pr-3 py-3 text-xs sm:text-sm text-white placeholder:text-slate-400 focus:outline-none focus:border-violet-400"
+                    />
+                  </div>
+                  <button
+                    type="button"
+                    onClick={() => handleBarcodeSearch()}
+                    disabled={isSearchingCode}
+                    className="px-4 py-3 rounded-xl bg-violet-600 hover:bg-violet-500 text-white font-black text-xs cursor-pointer border-none shrink-0"
+                  >
+                    {isSearchingCode ? "Buscando..." : "Buscar"}
+                  </button>
+                </div>
+                <div className="flex flex-wrap gap-1.5">
+                  {LANDING_SAMPLE_PRODUCTS.map((item) => (
+                    <button
+                      key={item.barcode}
+                      type="button"
+                      onClick={() => {
+                        setBarcodeInput(item.barcode);
+                        setBarcodeResult(item);
+                      }}
+                      className="px-2.5 py-1 rounded-lg bg-white/5 hover:bg-violet-500/25 border border-white/10 text-[11px] font-bold text-slate-200 cursor-pointer transition-colors"
+                    >
+                      {item.name.split("(")[0].trim()}
+                    </button>
+                  ))}
+                </div>
+              </div>
+
+              <div className="lg:col-span-5 bg-slate-900/90 border border-violet-400/40 rounded-3xl p-5">
+                {barcodeResult?.notFound ? (
+                  <p className="text-xs text-amber-300 font-bold">
+                    No encontramos &ldquo;{barcodeResult.query}&rdquo; en la muestra rápida. En tu panel puedes crearlo en 5 segundos o importar tu Excel completo.
+                  </p>
+                ) : (
+                  <div className="space-y-2">
+                    <div className="flex items-center justify-between">
+                      <span className="text-[10px] font-mono font-bold text-violet-300 bg-violet-500/15 px-2.5 py-0.5 rounded-full border border-violet-500/30">
+                        EAN: {barcodeResult.barcode}
+                      </span>
+                      <span className="text-[11px] font-bold text-emerald-400">✓ Precargado en Sistema</span>
+                    </div>
+                    <h4 className="text-base sm:text-lg font-black text-white">{barcodeResult.name}</h4>
+                    <p className="text-xs text-slate-400">{barcodeResult.brand}</p>
+                    <div className="flex items-baseline justify-between pt-2 border-t border-white/10">
+                      <span className="text-xl font-black font-mono text-emerald-400">${barcodeResult.priceUSD.toFixed(2)} USD</span>
+                      <span className="text-sm font-black font-mono text-amber-300">
+                        Bs. {(barcodeResult.priceUSD * liveBcvRate).toLocaleString("es-VE", { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
+                      </span>
+                    </div>
+                  </div>
+                )}
+              </div>
+            </div>
+          )}
         </div>
       </section>
 
@@ -442,9 +748,9 @@ export const LandingPageView = ({ setView }: any) => {
             <div className="w-14 h-14 bg-violet-50 dark:bg-violet-500/15 rounded-2xl flex items-center justify-center mb-6 group-hover:scale-110 transition-transform">
               <Printer className="text-violet-600 dark:text-violet-400" size={28} />
             </div>
-            <h3 className="text-xl font-black mb-3 text-violet-950 dark:text-white">Sincro-Shield Fiscal (SENIAT)</h3>
+            <h3 className="text-xl font-black mb-3 text-violet-950 dark:text-white">Conexión Directa a Impresora Fiscal</h3>
             <p className="text-sm text-slate-600 dark:text-slate-300 leading-relaxed">
-              Conéctate a impresoras fiscales (The Factory HKA / Bixolon) o térmicas Bluetooth/USB en red local sin pagar costosos middlewares de terceros.
+              Conéctate a impresoras fiscales SENIAT (The Factory HKA / Bixolon) o térmicas Bluetooth/USB en red local sin pagar programas intermediarios costosos.
             </p>
           </div>
 
@@ -609,7 +915,7 @@ export const LandingPageView = ({ setView }: any) => {
                   ✓ Sin costos de setup extra · Garantía total de 7 días
                 </span>
                 <span className="text-xs sm:text-sm text-slate-600 dark:text-slate-300 block pt-1">
-                  Peaje Gamificado <strong>5% → baja a 3% permanente</strong> al afiliar 50 clientes con tu QR oficial
+                  Comisión en red digital <strong>5% → baja a 3% permanente</strong> al afiliar 50 clientes con tu QR (mostrador offline 0% comisión)
                 </span>
               </div>
 
@@ -641,7 +947,7 @@ export const LandingPageView = ({ setView }: any) => {
               </ul>
             </div>
             <button
-              onClick={() => setView("b2b-onboarding")}
+              onClick={() => launchOnboarding("full")}
               className="w-full bg-violet-600 hover:bg-violet-700 text-white shadow-lg shadow-violet-600/30 font-black py-4 rounded-xl mt-8 cursor-pointer hover:scale-[1.02] active:scale-95 transition-all border-none"
             >
               Activar Todo Incluido ($30/mes)
@@ -668,7 +974,7 @@ export const LandingPageView = ({ setView }: any) => {
                   ✓ Activación en 60 segundos · Sin hardware físico
                 </span>
                 <span className="text-xs sm:text-sm text-slate-600 dark:text-slate-300 block pt-1">
-                  Peaje Gamificado <strong>5% → 3%</strong> en ventas digitales procesadas
+                  Comisión en red digital <strong>5% → baja a 3% permanente</strong> al afiliar 50 clientes
                 </span>
               </div>
 
@@ -700,12 +1006,57 @@ export const LandingPageView = ({ setView }: any) => {
               </ul>
             </div>
             <button
-              onClick={() => setView("b2b-onboarding")}
+              onClick={() => launchOnboarding("digital")}
               className="w-full bg-violet-50 dark:bg-violet-600/20 text-violet-800 dark:text-violet-200 font-black py-4 rounded-xl mt-8 cursor-pointer transition-colors hover:bg-violet-100 dark:hover:bg-violet-600/30 border border-violet-200 dark:border-violet-500/40"
             >
               Activar Solo Digital ($20/mes)
             </button>
           </div>
+        </div>
+      </section>
+
+      {/* Preguntas Frecuentes Directas en Portada (Cero Dudas Antes de Comprar) */}
+      <section id="faq" className="py-14 sm:py-18 px-4 sm:px-10 max-w-4xl mx-auto">
+        <div className="text-center mb-10 space-y-2">
+          <span className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-violet-100 dark:bg-violet-500/20 text-violet-700 dark:text-violet-300 text-xs font-black uppercase tracking-wider">
+            Respuestas Claras y Sin Letra Pequeña
+          </span>
+          <h2 className="text-2xl sm:text-4xl font-black tracking-tight text-violet-950 dark:text-white">
+            Preguntas Frecuentes
+          </h2>
+        </div>
+
+        <div className="space-y-3">
+          {LANDING_FAQS.map((item, idx) => {
+            const isOpen = openFaq === idx;
+            return (
+              <div
+                key={idx}
+                className="bg-white/95 dark:bg-slate-900 border border-violet-100 dark:border-white/10 rounded-2xl overflow-hidden shadow-sm"
+              >
+                <button
+                  type="button"
+                  onClick={() => setOpenFaq(isOpen ? null : idx)}
+                  className="w-full px-5 py-4 text-left flex items-center justify-between gap-3 bg-transparent border-none cursor-pointer"
+                >
+                  <span className="text-sm sm:text-base font-black text-violet-950 dark:text-white">
+                    {item.q}
+                  </span>
+                  <ChevronDown
+                    size={18}
+                    className={`text-violet-600 dark:text-violet-400 shrink-0 transition-transform ${
+                      isOpen ? "rotate-180" : ""
+                    }`}
+                  />
+                </button>
+                {isOpen && (
+                  <div className="px-5 pb-4 text-xs sm:text-sm text-slate-600 dark:text-slate-300 leading-relaxed border-t border-slate-100 dark:border-white/5 pt-3">
+                    {item.a}
+                  </div>
+                )}
+              </div>
+            );
+          })}
         </div>
       </section>
 
@@ -899,155 +1250,24 @@ export const LandingPageView = ({ setView }: any) => {
         </div>
       </section>
 
-      {/* Contract, Setup and Promotoras Details */}
-      <section className="py-20 px-6 sm:px-10 max-w-7xl mx-auto border-t border-violet-100 dark:border-white/10">
-        <div className="text-center mb-16 space-y-4">
-          <div className="inline-flex items-center gap-2 px-3 py-1.5 rounded-full bg-violet-100 dark:bg-violet-500/20 border border-violet-200 dark:border-violet-500/30 text-xs font-black text-violet-700 dark:text-violet-300 uppercase tracking-widest">
-            <span className="w-2 h-2 rounded-full bg-violet-600 dark:bg-violet-400 animate-pulse"></span>
-            Estructura Financiera y de Afiliación
-          </div>
-          <h2 className="text-3xl md:text-5xl font-black tracking-tight text-violet-950 dark:text-white">
-            Transparencia Total de Costos e Incentivos
-          </h2>
-          <p className="text-slate-600 dark:text-slate-300 max-w-2xl mx-auto">
-            Eliminamos licencias corporativas impagables y las sustituimos por una tarifa plana justa y una red de incentivos compartidos.
-          </p>
-        </div>
-
-        <div className="grid grid-cols-1 md:grid-cols-3 gap-8 text-left">
-          <div className="bg-white dark:bg-slate-900 border border-violet-100 dark:border-white/10 shadow-xl shadow-violet-100/50 dark:shadow-black/40 p-8 rounded-[2rem] relative overflow-hidden">
-            <h4 className="font-black text-lg text-violet-950 dark:text-white mb-2">Oferta Todo Incluido</h4>
-            <div className="text-4xl font-black text-violet-600 dark:text-amber-400 my-4 font-mono">
-              $30 USD <span className="text-xs text-slate-400 font-sans font-normal">/ mes</span>
-            </div>
-            <p className="text-xs text-slate-600 dark:text-slate-300 leading-relaxed mb-6">
-              Cubre POS Físico Offline/Online BCV, Kiosko Self-Checkout, Tienda Web Nitro Market, catálogo (+900 productos), Arqueo Ciego, Delivery GPS, proxy fiscal SENIAT y conciliador SMS/OCR.
-            </p>
-            <div className="border-t border-violet-100 dark:border-white/10 pt-4">
-              <span className="text-xs font-bold text-slate-400 block">Distribución de Red (Split):</span>
-              <p className="text-xs text-emerald-600 dark:text-emerald-400 mt-1 font-bold">
-                La Promotora que afilia el comercio recibe el 50% ($15.00 USD/mes) recurrente mientras esté activo.
-              </p>
-            </div>
-          </div>
-
-          <div className="bg-white dark:bg-slate-900 border border-violet-100 dark:border-white/10 shadow-xl shadow-violet-100/50 dark:shadow-black/40 p-8 rounded-[2rem] relative overflow-hidden">
-            <h4 className="font-black text-lg text-violet-950 dark:text-white mb-2">Oferta Solo Digital</h4>
-            <div className="text-4xl font-black text-violet-600 dark:text-violet-400 my-4 font-mono">
-              $20 USD <span className="text-xs text-slate-400 font-sans font-normal">/ mes</span>
-            </div>
-            <p className="text-xs text-slate-600 dark:text-slate-300 leading-relaxed mb-6">
-              Para negocios 100% online sin caja física: incluye Tienda Virtual Nitro Market con tasa BCV automática, Cupones, Tarjeta NFC `/card`, Fidelización Axis Points, Vales QR y CRM.
-            </p>
-            <div className="border-t border-violet-100 dark:border-white/10 pt-4">
-              <span className="text-xs font-bold text-slate-400 block">Distribución de Red (Split):</span>
-              <p className="text-xs text-emerald-600 dark:text-emerald-400 mt-1 font-bold">
-                La Promotora recibe el 50% ($10.00 USD/mes) fijo mensual por cada comercio digital activo.
-              </p>
-            </div>
-          </div>
-
-          <div className="bg-white dark:bg-slate-900 border border-violet-100 dark:border-white/10 shadow-xl shadow-violet-100/50 dark:shadow-black/40 p-8 rounded-[2rem] relative overflow-hidden">
-            <h4 className="font-black text-lg text-violet-950 dark:text-white mb-2">Peaje Gamificado (Comisiones)</h4>
-            <div className="text-4xl font-black text-violet-600 dark:text-emerald-400 my-4 font-mono">
-              5% → 3% <span className="text-xs text-slate-400 font-sans font-normal">por venta real</span>
-            </div>
-            <p className="text-xs text-slate-600 dark:text-slate-300 leading-relaxed mb-6">
-              Inicias con 5% sobre ventas procesadas en red y bajas automáticamente al <strong>3% permanente</strong> al afiliar a tus primeros 50 clientes con tu QR oficial de mostrador.
-            </p>
-            <div className="border-t border-violet-100 dark:border-white/10 pt-4">
-              <span className="text-xs font-bold text-slate-400 block">Distribución de Red (Split):</span>
-              <p className="text-xs text-emerald-600 dark:text-emerald-400 mt-1 font-bold">
-                La Promotora recibe el 20% de las regalías de {KFS_BRAND.productAcronym} de por vida sobre cada artículo vendido.
-              </p>
-            </div>
-          </div>
-        </div>
-      </section>
-
-      {/* Planes Especiales de Lanzamiento Section */}
+      {/* Programa de Promotoras Oficiales (Compacto y Sin Repetir Bloques de Precios) */}
       <section
-        id="planes-lanzamiento"
-        className="py-20 px-6 sm:px-10 max-w-7xl mx-auto border-t border-violet-100 dark:border-white/10 bg-slate-900 text-white rounded-[3rem] shadow-2xl mb-12 relative overflow-hidden"
+        id="promotoras"
+        className="py-16 px-6 sm:px-10 max-w-6xl mx-auto bg-gradient-to-br from-slate-900 via-violet-950 to-slate-950 text-white rounded-[3rem] shadow-2xl mb-12 relative overflow-hidden border border-violet-500/30"
       >
-        <div className="text-center mb-16 space-y-4">
-          <div className="inline-flex items-center gap-2 px-3.5 py-1.5 rounded-full bg-amber-500/20 border border-amber-500/30 text-xs font-black text-amber-400 uppercase tracking-widest">
-            🔥 Oferta Exclusiva Oficial
+        <div className="grid grid-cols-1 lg:grid-cols-12 gap-8 items-center">
+          <div className="lg:col-span-8 space-y-4">
+            <span className="inline-flex items-center gap-2 px-3.5 py-1 rounded-full bg-amber-500/20 border border-amber-500/30 text-xs font-black text-amber-300 uppercase tracking-wider">
+              💼 Programa Promotora Oficial · Membresía $0 USD
+            </span>
+            <h2 className="text-2xl sm:text-4xl font-black tracking-tight text-white">
+              ¿Quieres generar ingresos recurrentes afiliando comercios en tu ciudad?
+            </h2>
+            <p className="text-slate-300 text-sm leading-relaxed">
+              Gana el <strong>50% mensual recurrente</strong> de cada comercio activo (<strong>$15.00 USD/mes</strong> en planes de $30 y <strong>$10.00 USD/mes</strong> en planes digitales de $20) + <strong>20% de participación</strong> sobre la comisión de red. Incluye generador de demos personalizados en 60 segundos y liquidación directa por Pago Móvil o Binance Pay.
+            </p>
           </div>
-          <h2 className="text-3xl md:text-5xl font-black tracking-tight text-white">
-            Activa tu Comercio o Únete como Promotora
-          </h2>
-          <p className="text-slate-300 max-w-2xl mx-auto text-sm">
-            Selecciona la modalidad perfecta para tu negocio o genera ingresos recurrentes afiliando comercios en tu ciudad con nuestro generador de demos en 60 segundos.
-          </p>
-        </div>
-
-        <div className="grid grid-cols-1 md:grid-cols-2 gap-8 max-w-5xl mx-auto">
-          <div className="bg-gradient-to-b from-violet-900/90 to-slate-950 border-2 border-amber-500/80 rounded-[2.5rem] p-8 flex flex-col justify-between shadow-2xl relative transform hover:scale-[1.02] transition-all">
-            <div className="absolute -top-3.5 left-1/2 -translate-x-1/2 bg-gradient-to-r from-amber-500 to-amber-600 text-slate-950 font-black text-[10px] uppercase tracking-widest px-4 py-1 rounded-full shadow-md whitespace-nowrap">
-              🔥 Oferta Exclusiva de Lanzamiento
-            </div>
-            <div>
-              <span className="text-xs font-black text-amber-300 uppercase tracking-widest block mb-2 mt-2">
-                Sin Setup Oculto · Garantía 7 Días
-              </span>
-              <h3 className="text-2xl font-black text-white">Todo Incluido o Solo Digital</h3>
-              <div className="text-4xl font-black text-white my-4 font-mono">
-                $30 / $20 <span className="text-xs text-amber-300 font-sans font-bold">USD mensuales</span>
-              </div>
-              <p className="text-xs text-slate-300 leading-relaxed mb-6">
-                Disfruta <strong>Todo el Ecosistema (POS Físico + Kiosko + Tienda Web + Inventario + Delivery + Fiscal) por $30/mes</strong>, o la modalidad <strong>Solo Digital por $20/mes</strong>.
-              </p>
-              <ul className="space-y-3 text-xs text-slate-200 border-t border-violet-700/50 pt-6">
-                <li className="flex items-center gap-2">
-                  <Check size={14} className="text-amber-400" /> POS Multimoneda BCV Offline + Vuelto Mixto + Tienda Web
-                </li>
-                <li className="flex items-center gap-2">
-                  <Check size={14} className="text-amber-400" /> Peaje Gamificado 5% → baja a 3% permanente
-                </li>
-                <li className="flex items-center gap-2">
-                  <Check size={14} className="text-amber-400" /> Sincro-Shield Impresora Fiscal SENIAT ($30/mes)
-                </li>
-                <li className="flex items-center gap-2">
-                  <Check size={14} className="text-amber-400" /> Recibos digitales por WhatsApp, Arqueo Ciego y Cierres Z
-                </li>
-              </ul>
-            </div>
-            <button
-              onClick={() => setView("b2b-onboarding")}
-              className="w-full mt-8 py-4 rounded-xl bg-gradient-to-r from-amber-500 to-amber-600 hover:from-amber-600 hover:to-amber-700 text-slate-950 font-black text-xs transition-all shadow-lg shadow-amber-500/20 border-none cursor-pointer"
-            >
-              Activar Oferta Exclusiva Ahora
-            </button>
-          </div>
-
-          <div className="bg-slate-950/80 border border-slate-800 rounded-[2.5rem] p-8 flex flex-col justify-between hover:border-violet-500/40 transition-all relative">
-            <div>
-              <span className="text-xs font-black text-violet-400 uppercase tracking-widest block mb-2">
-                Expansión Comercial B2B
-              </span>
-              <h3 className="text-2xl font-black text-white">Programa Promotora Líder</h3>
-              <div className="text-4xl font-black text-violet-400 my-4 font-mono">
-                $0 USD <span className="text-xs text-slate-400 font-sans font-normal">/ membresía oficial</span>
-              </div>
-              <p className="text-xs text-slate-300 leading-relaxed mb-6">
-                Gana el <strong>50% de cada membresía mensual</strong> (<strong>$15 USD/mes</strong> en planes de $30 y <strong>$10 USD/mes</strong> en planes digitales de $20) + <strong>20% de regalías</strong> sobre las ventas de tus comercios.
-              </p>
-              <ul className="space-y-3 text-xs text-slate-300 border-t border-slate-800 pt-6">
-                <li className="flex items-center gap-2">
-                  <Check size={14} className="text-violet-400" /> Kit de Ventas con Generador de Demo Personalizado en 60s
-                </li>
-                <li className="flex items-center gap-2">
-                  <Check size={14} className="text-violet-400" /> Calculadora de Ahorro y Guía Mata-Objeciones integrada
-                </li>
-                <li className="flex items-center gap-2">
-                  <Check size={14} className="text-violet-400" /> Código QR Personal de Captación con rastreo automático
-                </li>
-                <li className="flex items-center gap-2">
-                  <Check size={14} className="text-violet-400" /> Liquidación directa vía Pago Móvil o Binance Pay
-                </li>
-              </ul>
-            </div>
+          <div className="lg:col-span-4 flex flex-col gap-3">
             <button
               onClick={() => {
                 if (typeof window !== "undefined") {
@@ -1055,148 +1275,16 @@ export const LandingPageView = ({ setView }: any) => {
                 }
                 setView("login");
               }}
-              className="w-full mt-8 py-4 rounded-xl bg-violet-600 hover:bg-violet-500 text-white font-black text-xs transition-colors border-none cursor-pointer shadow-lg shadow-violet-600/30"
+              className="w-full py-4 px-6 rounded-2xl bg-gradient-to-r from-amber-500 to-orange-500 hover:from-amber-400 hover:to-orange-400 text-slate-950 font-black text-sm transition-all border-none cursor-pointer shadow-xl"
             >
-              Unirme como Promotora Oficial
+              Unirme como Promotora Oficial →
             </button>
-          </div>
-        </div>
-      </section>
-
-      {/* Why Kreatek / Value Proposition Section */}
-      <section className="py-20 px-6 sm:px-10 max-w-7xl mx-auto border-t border-violet-100 dark:border-white/10 bg-white/50 dark:bg-slate-900/60 backdrop-blur-md rounded-[3rem] shadow-xl shadow-violet-100/30 dark:shadow-black/30 mb-10">
-        <div className="text-center mb-16 space-y-4">
-          <div className="inline-flex items-center gap-2 px-3 py-1.5 rounded-full bg-violet-100 dark:bg-violet-500/20 border border-violet-200 dark:border-violet-500/30 text-xs font-black text-violet-700 dark:text-violet-300 uppercase tracking-widest">
-            ¿Por qué Kreatek Flow Systems?
-          </div>
-          <h2 className="text-3xl md:text-5xl font-black tracking-tight text-violet-950 dark:text-white">
-            La Elección Inteligente para Comercios y Promotoras
-          </h2>
-          <p className="text-slate-600 dark:text-slate-300 max-w-2xl mx-auto">
-            Diseñado específicamente para la realidad multimoneda venezolana con velocidad de respuesta instantánea y cero fricción.
-          </p>
-        </div>
-
-        <div className="grid grid-cols-1 lg:grid-cols-2 gap-10 items-stretch">
-          <div className="bg-white/90 dark:bg-slate-900 border border-violet-100 dark:border-white/10 rounded-[2.5rem] p-8 sm:p-10 flex flex-col justify-between hover:border-violet-300 dark:hover:border-violet-500/40 transition-all shadow-lg">
-            <div className="space-y-6">
-              <span className="text-violet-600 dark:text-amber-400 text-xs font-black uppercase tracking-widest block">
-                Para Dueños de Negocio
-              </span>
-              <h3 className="text-2xl sm:text-3xl font-black text-violet-950 dark:text-white">
-                Controla tu caja, inventario y tienda online desde donde estés
-              </h3>
-              <p className="text-sm text-slate-600 dark:text-slate-300 leading-relaxed">
-                {KFS_BRAND.productAcronym} OS unifica tu tienda física y e-commerce bajo un mismo motor contable en centavos exactos. Audita cierres ciegos, utilidad neta y stock en tiempo real desde tu celular.
-              </p>
-
-              <div className="space-y-4 border-t border-violet-100 dark:border-white/10 pt-6">
-                <h4 className="font-bold text-violet-700 dark:text-violet-300 text-sm uppercase tracking-wider">
-                  Ahorro Inmediato Comprobado:
-                </h4>
-                <ul className="grid grid-cols-1 sm:grid-cols-2 gap-3 text-xs text-slate-700 dark:text-slate-200">
-                  <li className="flex items-start gap-2">
-                    <span className="text-emerald-600 dark:text-emerald-400 font-bold">✓</span>
-                    <span>
-                      <strong>$0 en Hardware:</strong> Usa cualquier teléfono Android, iPhone, tablet o PC como terminal POS.
-                    </span>
-                  </li>
-                  <li className="flex items-start gap-2">
-                    <span className="text-emerald-600 dark:text-emerald-400 font-bold">✓</span>
-                    <span>
-                      <strong>0% Peaje Delivery:</strong> Despacha con tus propios motorizados o la red Nitro Riders sin perder el 30%.
-                    </span>
-                  </li>
-                  <li className="flex items-start gap-2">
-                    <span className="text-emerald-600 dark:text-emerald-400 font-bold">✓</span>
-                    <span>
-                      <strong>Ahorro Fiscal:</strong> Sincro-Shield directo a tu impresora fiscal sin intermediarios costosos.
-                    </span>
-                  </li>
-                  <li className="flex items-start gap-2">
-                    <span className="text-emerald-600 dark:text-emerald-400 font-bold">✓</span>
-                    <span>
-                      <strong>Cero Pérdidas por Captures:</strong> Validación de referencias SMS/OCR y arqueo ciego por turno.
-                    </span>
-                  </li>
-                </ul>
-              </div>
-            </div>
-
-            <div className="pt-8 flex flex-wrap gap-3">
-              <button
-                onClick={() => setView("b2b-onboarding")}
-                className="w-full sm:w-auto bg-violet-600 hover:bg-violet-700 text-white px-8 py-4 rounded-xl font-black text-sm hover:scale-[1.02] active:scale-95 transition-transform shadow-lg shadow-violet-600/30 cursor-pointer border-none"
-              >
-                Registrar mi Comercio ($30 / $20)
-              </button>
-              <button
-                onClick={() => launchLiveDemo("client")}
-                className="w-full sm:w-auto bg-emerald-50 dark:bg-emerald-500/15 text-emerald-800 dark:text-emerald-300 border border-emerald-200 dark:border-emerald-500/30 px-6 py-4 rounded-xl font-black text-sm hover:bg-emerald-100 transition-colors cursor-pointer"
-              >
-                Ver Demo Primero
-              </button>
-            </div>
-          </div>
-
-          <div className="bg-violet-600 dark:bg-violet-900/90 border border-violet-500 dark:border-violet-700 rounded-[2.5rem] p-8 sm:p-10 flex flex-col justify-between hover:border-violet-400 transition-all relative overflow-hidden shadow-xl">
-            <div className="absolute -right-20 -bottom-20 w-80 h-80 bg-white/10 rounded-full blur-[80px] -z-10"></div>
-
-            <div className="space-y-6">
-              <span className="text-violet-100 text-xs font-black uppercase tracking-widest block">
-                Para Promotoras de Expansión
-              </span>
-              <h3 className="text-2xl sm:text-3xl font-black text-white">
-                Construye una cartera de ingresos residuales en dólares
-              </h3>
-              <p className="text-sm text-violet-100 leading-relaxed">
-                Con tu consola de Promotora creas una tienda demo personalizada con el nombre del comercio en 60 segundos, muestras el POS funcionando en vivo y cierras afiliaciones el mismo día.
-              </p>
-
-              <div className="space-y-4 border-t border-violet-500/60 pt-6">
-                <h4 className="font-bold text-white text-sm uppercase tracking-wider">Tus Beneficios Directos:</h4>
-                <ul className="space-y-3 text-xs text-violet-50">
-                  <li className="flex items-start gap-2">
-                    <span className="text-emerald-300 font-bold">✓</span>
-                    <span>
-                      <strong>50% en Plan Todo Incluido ($15.00 USD/mes):</strong> Ingreso recurrente mensual por cada local activo.
-                    </span>
-                  </li>
-                  <li className="flex items-start gap-2">
-                    <span className="text-emerald-300 font-bold">✓</span>
-                    <span>
-                      <strong>50% en Plan Solo Digital ($10.00 USD/mes):</strong> Ingreso mensual por cada tienda online activa.
-                    </span>
-                  </li>
-                  <li className="flex items-start gap-2">
-                    <span className="text-emerald-300 font-bold">✓</span>
-                    <span>
-                      <strong>20% de Regalías Transaccionales:</strong> Participación continua sobre el fee de red de cada comercio afiliado.
-                    </span>
-                  </li>
-                  <li className="flex items-start gap-2">
-                    <span className="text-emerald-300 font-bold">✓</span>
-                    <span>
-                      <strong>Kit Comercial Incluido:</strong> Generador de demos 60s, guiones de WhatsApp y calculadora de ahorro en vivo.
-                    </span>
-                  </li>
-                </ul>
-              </div>
-            </div>
-
-            <div className="pt-8">
-              <button
-                onClick={() => {
-                  if (typeof window !== "undefined") {
-                    localStorage.setItem("kfs_pending_tab", "registerPromo");
-                  }
-                  setView("login");
-                }}
-                className="w-full sm:w-auto border-2 border-white text-white hover:bg-white/10 px-8 py-4 rounded-xl font-black text-sm hover:scale-[1.02] active:scale-95 transition-transform cursor-pointer bg-transparent"
-              >
-                Postularme como Promotora Oficial
-              </button>
-            </div>
+            <button
+              onClick={() => launchOnboarding("full")}
+              className="w-full py-3.5 px-6 rounded-2xl bg-white/10 hover:bg-white/15 text-white font-bold text-xs transition-all border border-white/15 cursor-pointer"
+            >
+              Soy Dueño: Activar Mi Comercio ($30 / $20)
+            </button>
           </div>
         </div>
       </section>
@@ -1313,7 +1401,7 @@ export const LandingPageView = ({ setView }: any) => {
               <Sparkles size={20} className="text-amber-300" /> ⚡ Abrir Demo Interactivo en Vivo
             </button>
             <button
-              onClick={() => setView("b2b-onboarding")}
+              onClick={() => launchOnboarding("full")}
               className="bg-violet-600 hover:bg-violet-700 text-white px-8 py-4 rounded-2xl font-black text-base sm:text-lg hover:scale-105 active:scale-95 transition-all shadow-xl shadow-violet-600/30 border-none cursor-pointer flex items-center justify-center gap-2"
             >
               <Zap size={20} /> Activar Mi Comercio ($30 / $20)
